@@ -18,6 +18,7 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
   ]);
   const a = restaurante?.assinatura;
   const diasTrial =
+    // eslint-disable-next-line react-hooks/purity -- Server Component: renderiza uma vez por requisição.
     a?.status === "TRIAL" && a.fimTrial ? Math.max(0, Math.ceil((a.fimTrial.getTime() - Date.now()) / 864e5)) : null;
 
   return (

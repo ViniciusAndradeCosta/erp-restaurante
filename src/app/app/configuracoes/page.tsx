@@ -12,5 +12,6 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
   const s = await exigirRestaurante(GESTAO);
   const [dados, { aba }] = await Promise.all([dadosConfiguracoes(s.restauranteId), searchParams]);
   const abaInicial = (ABAS as readonly string[]).includes(aba ?? "") ? (aba as (typeof ABAS)[number]) : "restaurante";
+  // eslint-disable-next-line react-hooks/purity -- Server Component: renderiza uma vez por requisição.
   return <AbasConfiguracoes dados={dados} abaInicial={abaInicial} usuarioId={s.usuarioId} agora={Date.now()} />;
 }

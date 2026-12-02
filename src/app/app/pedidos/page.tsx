@@ -11,5 +11,6 @@ export default async function Pedidos() {
     pedidosEmAndamento(restauranteId),
     pedidosEncerradosHoje(restauranteId),
   ]);
+  // eslint-disable-next-line react-hooks/purity -- Server Component: renderiza uma vez por requisição.
   return <QuadroPedidos emAndamento={emAndamento} encerrados={encerrados} agoraServidor={Date.now()} />;
 }

@@ -21,6 +21,7 @@ export default async function Pedido({ params }: { params: Promise<{ id: string 
 
   return (
     <Comanda
+      // eslint-disable-next-line react-hooks/purity -- Server Component: renderiza uma vez por requisição.
       agoraServidor={Date.now()}
       caixaAberto={Boolean(caixa)}
       podeReceber={pode(papel, OPERA_CAIXA)}

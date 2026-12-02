@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint .",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "postinstall": "prisma generate"
@@ -19,7 +19,7 @@
     "geist": "^1.9.2",
     "jose": "^6.0.11",
     "lucide-react": "^1.85.0",
-    "next": "^15.3.9",
+    "next": "^16.4.6",
     "next-themes": "^0.4.6",
     "radix-ui": "^1.8.1",
     "react": "^19.0.0",
@@ -30,13 +30,12 @@
     "zod": "^3.25.56"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "^15.3.9",
+    "eslint-config-next": "^16.4.6",
     "prisma": "^6.9.0",
     "tailwindcss": "^4",
     "tsx": "^4.19.4",

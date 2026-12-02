@@ -38,6 +38,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
         clientes={clientes}
         podeExcluir={pode(papel, GESTAO)}
         clienteInicial={sp.cliente}
+        // eslint-disable-next-line react-hooks/purity -- Server Component: renderiza uma vez por requisição.
         agora={Date.now()}
       />
     </div>

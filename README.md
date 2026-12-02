@@ -53,7 +53,7 @@ Domínios: `auth`, `dashboard`, `vendas`, `financeiro`, `cardapio`, `estoque`, `
 
 ## Rodando localmente
 
-Requisitos: Node 20+ e PostgreSQL.
+Requisitos: Node 20.9+ (mínimo do Next.js 16) e PostgreSQL.
 
 ```bash
 cp .env.example .env        # ajuste DATABASE_URL e AUTH_SECRET
@@ -74,7 +74,7 @@ Variáveis opcionais: `APP_URL` (base dos links de e-mail) e `NEXT_PUBLIC_FUSO_H
 
 ## Stack
 
-Next.js 15 (App Router, Server Actions) · React 19 · TypeScript · Tailwind CSS 4 · Prisma · PostgreSQL · Radix UI · cmdk · Sonner · next-themes · Lucide.
+Next.js 16 (App Router, Server Actions) · React 19 · TypeScript · Tailwind CSS 4 · Prisma · PostgreSQL · Radix UI · cmdk · Sonner · next-themes · Lucide.
 
 ## Próximos passos
 

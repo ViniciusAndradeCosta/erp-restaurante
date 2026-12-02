@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 
 /**
  * Carrega opções de formulário (clientes, categorias...) só quando o diálogo
@@ -8,16 +8,19 @@ import { useEffect, useState } from "react";
  */
 export function useOpcoes<T>(carregar: () => Promise<T>, aberto: boolean, iniciais?: T) {
   const [dados, setDados] = useState<T | undefined>(iniciais);
-  const [carregando, setCarregando] = useState(false);
+  const [carregando, iniciar] = useTransition();
 
   useEffect(() => {
     if (!aberto || iniciais) return;
     let ativo = true;
-    setCarregando(true);
-    carregar()
-      .then((d) => ativo && setDados(d))
-      .catch(() => {})
-      .finally(() => ativo && setCarregando(false));
+    iniciar(async () => {
+      try {
+        const d = await carregar();
+        if (ativo) setDados(d);
+      } catch {
+        /* sem opções o formulário continua utilizável */
+      }
+    });
     return () => {
       ativo = false;
     };

@@ -42,9 +42,16 @@ export function CommandPalette({ aberto, aoMudar }: { aberto: boolean; aoMudar: 
   const [indice, setIndice] = useState<IndiceBusca | null>(null);
   const [carregando, iniciar] = useTransition();
 
+  // Cada abertura começa com a busca limpa. Ajustar o estado durante a renderização
+  // (em vez de num efeito) evita uma renderização extra.
+  const [abertoAntes, setAbertoAntes] = useState(aberto);
+  if (aberto !== abertoAntes) {
+    setAbertoAntes(aberto);
+    if (aberto) setBusca("");
+  }
+
   useEffect(() => {
     if (!aberto) return;
-    setBusca("");
     iniciar(async () => {
       try {
         setIndice(await carregarIndiceBusca());
