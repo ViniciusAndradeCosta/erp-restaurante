@@ -4,7 +4,8 @@ import { cookies } from "next/headers";
 import type { Papel } from "@prisma/client";
 
 const COOKIE = "erp_sessao";
-const DURACAO_DIAS = 7;
+const DIAS_LEMBRAR = 30;
+const HORAS_SEM_LEMBRAR = 12;
 
 export type Sessao = {
   usuarioId: string;
@@ -19,9 +20,13 @@ function chave() {
   return new TextEncoder().encode(segredo);
 }
 
-export async function criarSessao(sessao: Sessao) {
-  const expira = new Date(Date.now() + DURACAO_DIAS * 864e5);
-  const token = await new SignJWT(sessao)
+/**
+ * "Lembrar-me" ligado: cookie persistente por 30 dias.
+ * Desligado: cookie de sessão do navegador (e token expira em 12h).
+ */
+export async function criarSessao(sessao: Sessao, { lembrar = true }: { lembrar?: boolean } = {}) {
+  const expira = new Date(Date.now() + (lembrar ? DIAS_LEMBRAR * 864e5 : HORAS_SEM_LEMBRAR * 36e5));
+  const token = await new SignJWT({ ...sessao })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(expira)
@@ -31,7 +36,7 @@ export async function criarSessao(sessao: Sessao) {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    expires: expira,
+    ...(lembrar ? { expires: expira } : {}),
   });
 }
 
