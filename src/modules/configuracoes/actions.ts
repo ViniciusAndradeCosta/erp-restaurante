@@ -40,9 +40,10 @@ export async function atualizarRestaurante(form: FormData): Promise<Resultado> {
 
 const membroSchema = z.object({
   nome: z.string().trim().min(2, "Informe o nome"),
-  email: z.string().trim().toLowerCase().email("E-mail inválido"),
+  // Normaliza antes de validar: o formato do z.email() roda antes de um .trim() encadeado nele.
+  email: z.string().trim().toLowerCase().pipe(z.email("E-mail inválido")),
   senha: z.string().min(8, "Senha temporária com pelo menos 8 caracteres"),
-  papel: z.enum(["GERENTE", "CAIXA", "GARCOM", "COZINHA"], { message: "Escolha a função" }),
+  papel: z.enum(["GERENTE", "CAIXA", "GARCOM", "COZINHA"], { error: "Escolha a função" }),
 });
 
 export async function adicionarMembro(form: FormData): Promise<Resultado> {

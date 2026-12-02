@@ -19,7 +19,7 @@ const opcional = z
 
 const lancamentoSchema = z.object({
   id: opcional,
-  tipo: z.enum(["PAGAR", "RECEBER"], { message: "Escolha se é a pagar ou a receber" }),
+  tipo: z.enum(["PAGAR", "RECEBER"], { error: "Escolha se é a pagar ou a receber" }),
   descricao: z.string().trim().min(2, "Descreva o lançamento"),
   categoria: opcional,
   contraparte: opcional,

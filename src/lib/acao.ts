@@ -1,7 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { unstable_rethrow } from "next/navigation";
-import type { ZodTypeAny, output } from "zod";
+import type { ZodType, output } from "zod";
 import { falha, type Resultado } from "./resultado";
 
 /** Erro de regra de negócio: a mensagem é segura para mostrar ao usuário. */
@@ -36,7 +36,7 @@ export async function executar<T>(fn: () => Promise<Resultado<T>>): Promise<Resu
 }
 
 /** Valida um FormData com zod e devolve erros por campo. */
-export function validar<S extends ZodTypeAny>(schema: S, form: FormData | Record<string, unknown>): output<S> {
+export function validar<S extends ZodType>(schema: S, form: FormData | Record<string, unknown>): output<S> {
   const bruto = form instanceof FormData ? Object.fromEntries(form) : form;
   const r = schema.safeParse(bruto);
   if (r.success) return r.data;

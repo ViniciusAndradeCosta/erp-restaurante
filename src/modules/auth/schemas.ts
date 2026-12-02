@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { SENHA_MIN } from "./regras";
 
-const email = z.string().trim().toLowerCase().email("Informe um e-mail válido");
+// Normaliza antes de validar: o formato do z.email() roda antes de um .trim() encadeado nele.
+const email = z.string().trim().toLowerCase().pipe(z.email("Informe um e-mail válido"));
 const checkbox = z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean());
 
 export const loginSchema = z.object({
@@ -25,4 +26,4 @@ export const redefinirSchema = z
     senha: z.string().min(SENHA_MIN, `A senha precisa ter pelo menos ${SENHA_MIN} caracteres`),
     confirmacao: z.string(),
   })
-  .refine((d) => d.senha === d.confirmacao, { message: "As senhas não conferem", path: ["confirmacao"] });
+  .refine((d) => d.senha === d.confirmacao, { error: "As senhas não conferem", path: ["confirmacao"] });
