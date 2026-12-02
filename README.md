@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Comanda ERP
 
-## Getting Started
+ERP SaaS multi-tenant para restaurantes, vendido por assinatura mensal.
 
-First, run the development server:
+## O que já tem (v0.1)
+
+- **Site público** com planos e cadastro com 14 dias de teste grátis.
+- **Login** com sessão segura (cookie httpOnly assinado) e papéis: dono, gerente, caixa, garçom, cozinha.
+- **Multi-tenant:** cada restaurante só enxerga os próprios dados (`restauranteId` em todas as consultas, via `exigirRestaurante()`).
+- **Bloqueio automático** quando o teste acaba ou a assinatura fica inadimplente.
+- **Cardápio:** categorias e produtos, com ativar/desativar.
+- **Pedidos:** mesa, balcão e delivery; itens com observação; fluxo aberto → em preparo → pronto → entregue.
+- **Caixa:** abertura, recebimento por Pix/dinheiro/cartão/VR (inclusive pagamento dividido), sangria, suprimento e fechamento com valor esperado na gaveta.
+- **Estoque:** baixa automática de insumos pela ficha técnica quando o pedido é pago (cadastro de insumos na próxima versão).
+- **Painel do dia:** faturamento, pedidos pagos, ticket médio e mais vendidos.
+- **Administração do SaaS** (`/admin`): receita mensal (MRR), assinantes ativos, em teste e inadimplentes.
+
+## Rodando localmente
+
+Requisitos: Node 20+ e PostgreSQL.
 
 ```bash
+cp .env.example .env        # ajuste DATABASE_URL e AUTH_SECRET
+npm install
+npm run db:migrate          # cria as tabelas
+npm run db:seed             # cria os planos e o usuário superadmin
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Superadmin padrão: `admin@erp.local` / `admin12345` (defina `SUPERADMIN_EMAIL` e `SUPERADMIN_SENHA` antes do seed em produção).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Stack
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Next.js 15 (App Router, Server Actions) · TypeScript · Tailwind · Prisma · PostgreSQL.
 
-## Learn More
+## Próximos passos
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Cobrança recorrente automática (Asaas: Pix, boleto e cartão) com webhook atualizando a assinatura.
+2. Cadastro de insumos, ficha técnica e alerta de estoque mínimo.
+3. Gestão de usuários da equipe e tela da cozinha (KDS).
+4. Relatórios por período e contas a pagar.
+5. Emissão de NFC-e (Focus NFe ou PlugNotas) e integração com iFood.
