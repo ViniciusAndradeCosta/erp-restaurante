@@ -8,6 +8,7 @@ import { reais, tentarCentavos } from "@/lib/formato";
 import { ATENDIMENTO, OPERA_CAIXA, pode } from "@/lib/papeis";
 import { sucesso, type Resultado } from "@/lib/resultado";
 import { exigirRestaurante } from "@/lib/tenant";
+import { temRecurso } from "@/modules/planos/recursos";
 import { FORMAS, ROTULO_FORMA, STATUS_PEDIDO, encerrado, proximoStatus, totalItens, totalPago } from "./regras";
 
 const TIPOS: TipoPedido[] = ["MESA", "BALCAO", "DELIVERY"];
@@ -171,7 +172,7 @@ export async function cancelarPedido(form: FormData): Promise<Resultado> {
 
 export async function receberPagamento(form: FormData): Promise<Resultado<{ quitado: boolean }>> {
   return executar(async () => {
-    const { restauranteId } = await exigirRestaurante(OPERA_CAIXA);
+    const { restauranteId, plano } = await exigirRestaurante(OPERA_CAIXA);
     const caixa = await db.caixa.findFirst({ where: { restauranteId, fechadoEm: null } });
     if (!caixa) throw new ErroNegocio("Abra o caixa para receber pagamentos");
     const pedido = await pedidoDoRestaurante(String(form.get("pedidoId")), restauranteId);
@@ -194,8 +195,9 @@ export async function receberPagamento(form: FormData): Promise<Resultado<{ quit
       await tx.pagamento.create({ data: { pedidoId: pedido.id, caixaId: caixa.id, forma, valorCentavos: valor } });
       if (quitado) {
         await tx.pedido.update({ where: { id: pedido.id }, data: { status: "PAGO", fechadoEm: new Date() } });
-        // baixa automática de estoque pela ficha técnica
-        for (const item of pedido.itens) {
+        // baixa automática de estoque pela ficha técnica (recurso do plano)
+        const itensComBaixa = temRecurso(plano.recursos, "ficha_tecnica") ? pedido.itens : [];
+        for (const item of itensComBaixa) {
           const ficha = await tx.fichaTecnicaItem.findMany({ where: { produtoId: item.produtoId } });
           for (const f of ficha) {
             await tx.insumo.update({

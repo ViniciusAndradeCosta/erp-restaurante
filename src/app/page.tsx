@@ -12,27 +12,44 @@ import {
   Wallet,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/controles";
-import { db } from "@/lib/db";
-import { reais } from "@/lib/formato";
 import { BotaoDemo } from "@/modules/auth/components/botao-demo";
 import { PreviewProduto } from "@/modules/auth/components/preview-produto";
 import { PROVA_SOCIAL } from "@/modules/auth/vitrine";
+import { CartoesPlanos } from "@/modules/planos/components/cartoes-planos";
+import { planosAtivos } from "@/modules/planos/queries";
+import { planoMinimo, type Recurso } from "@/modules/planos/recursos";
 
 export const dynamic = "force-dynamic";
 
-const RECURSOS = [
+const RECURSOS: { icone: typeof Package; titulo: string; texto: string; recurso?: Recurso }[] = [
   { icone: ClipboardList, titulo: "Pedidos e comandas", texto: "Mesa, balcão e delivery num quadro por etapa, com alerta de pedido atrasado." },
   { icone: Wallet, titulo: "Caixa sem diferença", texto: "Pagamento dividido, troco, sangria e fechamento com o valor esperado na gaveta." },
-  { icone: Package, titulo: "Estoque pela ficha técnica", texto: "Cada venda baixa os insumos e o sistema avisa quantos dias de estoque restam." },
-  { icone: Landmark, titulo: "Financeiro e fluxo de caixa", texto: "Contas a pagar e a receber com projeção de saldo para os próximos 30 dias." },
+  {
+    icone: Package,
+    titulo: "Estoque pela ficha técnica",
+    texto: "Cada venda baixa os insumos e o sistema avisa quantos dias de estoque restam.",
+    recurso: "ficha_tecnica",
+  },
+  {
+    icone: Landmark,
+    titulo: "Financeiro e fluxo de caixa",
+    texto: "Contas a pagar e a receber com projeção de saldo para os próximos 30 dias.",
+    recurso: "financeiro",
+  },
   { icone: BookOpenText, titulo: "Cardápio vivo", texto: "Preços, categorias e disponibilidade atualizados na hora para toda a equipe." },
   { icone: UsersRound, titulo: "Clientes e equipe", texto: "Histórico de consumo por cliente e acesso por função: dono, caixa, garçom e cozinha." },
 ];
 
 export default async function Inicio() {
-  const planos = await db.plano.findMany({ where: { ativo: true }, orderBy: { precoCentavos: "asc" } });
+  const planos = await planosAtivos();
+  // Recurso que não está no plano mais barato ganha o selo "A partir do <plano>".
+  const aPartirDe = (r?: Recurso) => {
+    const p = r ? planoMinimo(planos, r) : null;
+    return p && p.id !== planos[0]?.id ? p.nome : null;
+  };
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 border-b border-transparent bg-background/80 backdrop-blur-md">
@@ -108,15 +125,21 @@ export default async function Inicio() {
               Módulos integrados: uma venda atualiza caixa, estoque, financeiro e indicadores ao mesmo tempo.
             </p>
             <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {RECURSOS.map(({ icone: Icone, titulo, texto }) => (
-                <div key={titulo} className="rounded-xl border bg-card p-6 shadow-card">
-                  <span className="flex size-10 items-center justify-center rounded-lg bg-primary-soft text-primary">
-                    <Icone className="size-5" />
-                  </span>
-                  <h3 className="mt-4 font-semibold">{titulo}</h3>
-                  <p className="mt-1.5 text-sm text-muted-foreground">{texto}</p>
-                </div>
-              ))}
+              {RECURSOS.map(({ icone: Icone, titulo, texto, recurso }) => {
+                const plano = aPartirDe(recurso);
+                return (
+                  <div key={titulo} className="rounded-xl border bg-card p-6 shadow-card">
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="flex size-10 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                        <Icone className="size-5" />
+                      </span>
+                      {plano && <Badge>A partir do {plano}</Badge>}
+                    </div>
+                    <h3 className="mt-4 font-semibold">{titulo}</h3>
+                    <p className="mt-1.5 text-sm text-muted-foreground">{texto}</p>
+                  </div>
+                );
+              })}
             </div>
             <p className="mt-10 flex items-center justify-center gap-2 text-sm text-muted-foreground">
               <Command className="size-4" /> Atalhos de teclado e busca global (Ctrl K) para operar sem tirar a mão do teclado.
@@ -125,42 +148,24 @@ export default async function Inicio() {
         </section>
 
         <section id="planos" className="mx-auto max-w-6xl px-4 py-20">
-          <h2 className="text-center text-3xl font-semibold tracking-tight">Planos simples, sem surpresa</h2>
-          <p className="mt-3 text-center text-muted-foreground">Todos os módulos em todos os planos. Muda só o tamanho da equipe.</p>
-          <div className="mx-auto mt-12 grid max-w-4xl gap-4 sm:grid-cols-3">
-            {planos.map((p, i) => (
-              <div
-                key={p.id}
-                className={`relative rounded-2xl border bg-card p-6 shadow-card ${i === 1 ? "ring-2 ring-primary" : ""}`}
-              >
-                {i === 1 && (
-                  <span className="absolute -top-3 left-6 rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground">
-                    Mais escolhido
-                  </span>
-                )}
-                <h3 className="font-semibold">{p.nome}</h3>
-                <p className="mt-3 text-3xl font-semibold tracking-tight">
-                  {reais(p.precoCentavos)}
-                  <span className="text-sm font-normal text-muted-foreground">/mês</span>
-                </p>
-                <ul className="mt-5 grid gap-2 text-sm text-muted-foreground">
-                  <li className="flex items-center gap-2">
-                    <Check className="size-4 text-success" /> Até {p.limiteUsuarios} usuários
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="size-4 text-success" /> Todos os módulos
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="size-4 text-success" /> Suporte por e-mail
-                  </li>
-                </ul>
-                <Button asChild variante={i === 1 ? "primary" : "secondary"} className="mt-6 w-full">
-                  <Link href="/cadastro">Começar teste grátis</Link>
-                </Button>
-              </div>
-            ))}
-          </div>
-          <p className="mt-8 text-center text-xs text-muted-foreground">
+          <h2 className="text-center text-3xl font-semibold tracking-tight">Um plano para cada fase do restaurante</h2>
+          <p className="mx-auto mt-3 max-w-2xl text-center text-muted-foreground">
+            Cada plano inclui tudo do anterior: comece organizando a operação e cresça até acompanhar o restaurante de longe.
+          </p>
+          <CartoesPlanos
+            className="mx-auto mt-12 max-w-5xl"
+            planos={planos}
+            acao={(p) => (
+              <Button asChild variante={p.destaque ? "primary" : "secondary"} className="w-full">
+                <Link href="/cadastro">Começar teste grátis</Link>
+              </Button>
+            )}
+          />
+          <p className="mx-auto mt-8 max-w-2xl text-center text-[13px] text-muted-foreground">
+            O teste grátis de 14 dias libera todos os recursos, sem cartão de crédito. No fim, você escolhe o plano. Itens
+            “em breve” estão em desenvolvimento e entram no plano assim que forem lançados.
+          </p>
+          <p className="mt-3 text-center text-xs text-muted-foreground">
             {PROVA_SOCIAL.restaurantes} · avaliação {PROVA_SOCIAL.avaliacao}
           </p>
         </section>

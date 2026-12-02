@@ -23,6 +23,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useRecurso } from "@/components/layout/shell-context";
 import { useConfirmar } from "@/components/providers/providers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -102,6 +103,7 @@ export function Comanda({
   const router = useRouter();
   const confirmar = useConfirmar();
   const agora = useAgora(agoraServidor);
+  const comFicha = useRecurso("ficha_tecnica").liberado;
   const [, iniciar] = useTransition();
   const [avancando, iniciarAvanco] = useTransition();
   const [itens, aplicar] = useOptimistic(pedido.itens, (atual: ItemComanda[], op: Op) => {
@@ -246,7 +248,11 @@ export function Comanda({
                   compacto
                   icone={<CircleCheckBig />}
                   titulo="Pedido pago e fechado"
-                  descricao={pedido.fechadoEm ? `Fechado às ${hora(new Date(pedido.fechadoEm))}. A baixa de estoque pela ficha técnica já foi feita.` : undefined}
+                  descricao={
+                    pedido.fechadoEm
+                      ? `Fechado às ${hora(new Date(pedido.fechadoEm))}.${comFicha ? " A baixa de estoque pela ficha técnica já foi feita." : ""}`
+                      : undefined
+                  }
                 >
                   <Button asChild variante="secondary">
                     <Link href="/app/pedidos">Voltar ao quadro</Link>

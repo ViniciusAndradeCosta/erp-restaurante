@@ -84,7 +84,9 @@ export function gerarInsights(e: Entrada): Insight[] {
       descricao:
         i.nivel === "esgotado"
           ? "Produtos que usam este insumo podem faltar. Registre a entrada assim que chegar."
-          : `Restam ${qtd(i.quantidade, i.unidade)} no ritmo atual de vendas.`,
+          : i.cobertura === null
+            ? `Restam ${qtd(i.quantidade, i.unidade)}. Registre a entrada assim que a compra chegar.`
+            : `Restam ${qtd(i.quantidade, i.unidade)} no ritmo atual de vendas.`,
       acao: { rotulo: "Registrar entrada", href: "/app/estoque" },
     });
   } else if (restantes.length > 1) {

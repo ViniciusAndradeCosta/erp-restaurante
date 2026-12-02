@@ -8,6 +8,7 @@ import { reais, tentarCentavos, tentarDecimal } from "@/lib/formato";
 import { GESTAO } from "@/lib/papeis";
 import { sucesso, type Resultado } from "@/lib/resultado";
 import { exigirRestaurante } from "@/lib/tenant";
+import { exigirRecurso } from "@/modules/planos/acesso";
 
 function atualizar() {
   revalidatePath("/app", "layout");
@@ -114,7 +115,7 @@ export async function alternarProduto(form: FormData): Promise<Resultado> {
 /** Substitui a ficha técnica do produto (insumo + quantidade por unidade vendida). */
 export async function salvarFichaTecnica(form: FormData): Promise<Resultado> {
   return executar(async () => {
-    const { restauranteId } = await exigirRestaurante(GESTAO);
+    const { restauranteId } = await exigirRecurso("ficha_tecnica", GESTAO);
     const produto = await db.produto.findFirst({ where: { id: String(form.get("produtoId")), restauranteId } });
     if (!produto) throw new ErroNegocio("Produto não encontrado");
     const insumos = form.getAll("insumoId").map(String);

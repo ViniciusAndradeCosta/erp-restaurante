@@ -5,6 +5,7 @@ import type { FormaPagamento, Prisma, StatusPedido, TipoMovimento, TipoPedido } 
 import { ErroNegocio } from "@/lib/acao";
 import { db } from "@/lib/db";
 import { chaveDia, dataCivil, diaDaSemana, inicioDaChave, somarDiasChave } from "@/lib/datas";
+import { planoDoTeste } from "@/modules/planos/queries";
 
 /**
  * Modo Demonstração: cada clique cria um restaurante ISOLADO (multi-tenant)
@@ -159,9 +160,8 @@ export async function criarRestauranteDemo() {
   if (recentes >= LIMITE_DEMOS_POR_HORA) {
     throw new ErroNegocio("Muitas demonstrações abertas agora. Tente novamente em alguns minutos.");
   }
-  const plano =
-    (await db.plano.findUnique({ where: { id: "plano-profissional" } })) ??
-    (await db.plano.findFirst({ where: { ativo: true }, orderBy: { precoCentavos: "asc" } }));
+  // Mesmo plano do teste grátis: a demonstração mostra tudo o que o sistema faz.
+  const plano = await planoDoTeste();
   if (!plano) throw new ErroNegocio("Nenhum plano cadastrado. Rode `npm run db:seed` e tente de novo.");
 
   const r = criarAleatorio(Date.now() ^ randomBytes(4).readUInt32LE(0));

@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { Ellipsis, Package, PackagePlus, Pencil, Plus, Scale, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { useRecurso } from "@/components/layout/shell-context";
 import { useConfirmar } from "@/components/providers/providers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,8 @@ type Filtro = "todos" | "alerta" | NivelEstoque;
 
 export function ListaEstoque({ insumos }: { insumos: InsumoListado[] }) {
   const confirmar = useConfirmar();
+  // Consumo e cobertura vêm das vendas × ficha técnica: sem a ficha no plano, essas colunas saem.
+  const comFicha = useRecurso("ficha_tecnica").liberado;
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>(insumos.some((i) => i.nivel !== "ok") ? "alerta" : "todos");
   const [movimento, setMovimento] = useState<{ insumo: InsumoListado; tipo: "ENTRADA" | "AJUSTE" } | null>(null);
@@ -47,7 +50,9 @@ export function ListaEstoque({ insumos }: { insumos: InsumoListado[] }) {
       titulo: `Excluir ${i.nome}?`,
       descricao: i.produtos.length
         ? `Ele será removido da ficha técnica de ${i.produtos.length} produto(s): ${i.produtos.map((p) => p.nome).join(", ")}.`
-        : "O insumo não está em nenhuma ficha técnica.",
+        : comFicha
+          ? "O insumo não está em nenhuma ficha técnica."
+          : "Esta ação não pode ser desfeita.",
       confirmar: "Excluir insumo",
       perigo: true,
     });
@@ -65,8 +70,12 @@ export function ListaEstoque({ insumos }: { insumos: InsumoListado[] }) {
         <div className="rounded-xl border border-dashed bg-card">
           <EmptyState
             icone={<Package />}
-            titulo="Controle o estoque pela ficha técnica"
-            descricao="Cadastre os insumos (muçarela, farinha, carnes…) e ligue-os aos produtos. A cada venda paga, o estoque baixa sozinho e você recebe alertas antes de faltar."
+            titulo={comFicha ? "Controle o estoque pela ficha técnica" : "Controle o estoque dos insumos"}
+            descricao={
+              comFicha
+                ? "Cadastre os insumos (muçarela, farinha, carnes…) e ligue-os aos produtos. A cada venda paga, o estoque baixa sozinho e você recebe alertas antes de faltar."
+                : "Cadastre os insumos (muçarela, farinha, carnes…) com o estoque mínimo de cada um. Registre as entradas e o inventário, e receba alertas antes de faltar."
+            }
           >
             <Button onClick={() => setEdicao("novo")}>
               <Plus /> Cadastrar primeiro insumo
@@ -109,8 +118,8 @@ export function ListaEstoque({ insumos }: { insumos: InsumoListado[] }) {
                     <TH className="w-56">Nível</TH>
                     <TH className="text-right">Em estoque</TH>
                     <TH className="text-right">Mínimo</TH>
-                    <TH className="text-right">Consumo/dia</TH>
-                    <TH>Cobertura</TH>
+                    {comFicha && <TH className="text-right">Consumo/dia</TH>}
+                    {comFicha && <TH>Cobertura</TH>}
                     <TH className="w-px" />
                   </tr>
                 </THead>
@@ -119,14 +128,16 @@ export function ListaEstoque({ insumos }: { insumos: InsumoListado[] }) {
                     <TR key={i.id}>
                       <TD>
                         <p className="font-medium">{i.nome}</p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {i.produtos.length
-                            ? `Usado em ${i.produtos
-                                .slice(0, 2)
-                                .map((p) => p.nome)
-                                .join(", ")}${i.produtos.length > 2 ? ` +${i.produtos.length - 2}` : ""}`
-                            : "Fora das fichas técnicas"}
-                        </p>
+                        {comFicha && (
+                          <p className="truncate text-xs text-muted-foreground">
+                            {i.produtos.length
+                              ? `Usado em ${i.produtos
+                                  .slice(0, 2)
+                                  .map((p) => p.nome)
+                                  .join(", ")}${i.produtos.length > 2 ? ` +${i.produtos.length - 2}` : ""}`
+                              : "Fora das fichas técnicas"}
+                          </p>
+                        )}
                       </TD>
                       <TD>
                         <div className="flex items-center gap-2.5">
@@ -138,12 +149,16 @@ export function ListaEstoque({ insumos }: { insumos: InsumoListado[] }) {
                       </TD>
                       <TD className={cn("text-right font-medium tabular-nums", i.quantidade <= 0 && "text-danger")}>{qtd(i.quantidade, i.unidade)}</TD>
                       <TD className="text-right text-muted-foreground tabular-nums">{qtd(i.minimo, i.unidade)}</TD>
-                      <TD className="text-right text-muted-foreground tabular-nums">
-                        {i.consumoDia ? `${numero(i.consumoDia, i.unidade === "un" ? 1 : 2)} ${i.unidade}` : "—"}
-                      </TD>
-                      <TD className={cn("whitespace-nowrap", i.cobertura !== null && i.cobertura < 2 ? "font-medium text-danger" : "text-muted-foreground")}>
-                        {textoCobertura(i.cobertura)}
-                      </TD>
+                      {comFicha && (
+                        <TD className="text-right text-muted-foreground tabular-nums">
+                          {i.consumoDia ? `${numero(i.consumoDia, i.unidade === "un" ? 1 : 2)} ${i.unidade}` : "—"}
+                        </TD>
+                      )}
+                      {comFicha && (
+                        <TD className={cn("whitespace-nowrap", i.cobertura !== null && i.cobertura < 2 ? "font-medium text-danger" : "text-muted-foreground")}>
+                          {textoCobertura(i.cobertura)}
+                        </TD>
+                      )}
                       <TD>
                         <div className="flex items-center justify-end gap-1">
                           <Button tamanho="xs" variante="secondary" onClick={() => setMovimento({ insumo: i, tipo: "ENTRADA" })}>
@@ -202,13 +217,14 @@ function InsumoSheet({ insumo, aoFechar }: { insumo: InsumoListado | "novo" | nu
 
 function FormInsumo({ insumo, fechar }: { insumo: InsumoListado | null; fechar: () => void }) {
   const [unidade, setUnidade] = useState(insumo?.unidade ?? "kg");
+  const comFicha = useRecurso("ficha_tecnica").liberado;
   const { onSubmit, pendente, erros, limparErro } = useAcao(salvarInsumo, { aoSucesso: fechar });
   return (
     <form onSubmit={onSubmit} className="flex h-full flex-col" noValidate>
       <SheetHeader
         icone={<Package />}
         titulo={insumo ? `Editar ${insumo.nome}` : "Novo insumo"}
-        descricao="Matéria-prima controlada pela ficha técnica"
+        descricao={comFicha ? "Matéria-prima controlada pela ficha técnica" : "Matéria-prima com estoque mínimo e alertas"}
       />
       <SheetBody className="grid content-start gap-4">
         {insumo && <input type="hidden" name="id" value={insumo.id} />}

@@ -8,11 +8,12 @@ import { Kbd } from "@/components/ui/feedback";
 import { Menu, MenuAtalho, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/components/ui/menu";
 import { ATENDIMENTO, GESTAO, pode } from "@/lib/papeis";
 import { NAV, itemAtivo } from "./nav";
-import { useShell } from "./shell-context";
+import { useRecurso, useShell } from "./shell-context";
 
 export function Header({ aoAbrirMenu }: { aoAbrirMenu: () => void }) {
   const pathname = usePathname();
   const { abrirBusca, abrirAcao, papel } = useShell();
+  const financeiro = useRecurso("financeiro").liberado;
   const item = NAV.flatMap((g) => g.itens).find((i) => itemAtivo(i.href, pathname));
   const detalhe = item && pathname !== item.href ? "Detalhes" : null;
   const Icone = item?.icone;
@@ -72,7 +73,7 @@ export function Header({ aoAbrirMenu }: { aoAbrirMenu: () => void }) {
             <MenuItem onSelect={() => abrirAcao("pedido")}>
               <ClipboardPlus /> Novo pedido <MenuAtalho>P</MenuAtalho>
             </MenuItem>
-            {pode(papel, GESTAO) && (
+            {pode(papel, GESTAO) && financeiro && (
               <MenuItem onSelect={() => abrirAcao("lancamento")}>
                 <HandCoins /> Novo lançamento <MenuAtalho>L</MenuAtalho>
               </MenuItem>

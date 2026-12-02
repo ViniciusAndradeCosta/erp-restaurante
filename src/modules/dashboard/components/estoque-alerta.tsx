@@ -21,11 +21,14 @@ export function EstoqueAlerta({
   abaixoMinimo,
   emAtencao,
   totalInsumos,
+  comCobertura,
 }: {
   itens: Item[];
   abaixoMinimo: number;
   emAtencao: number;
   totalInsumos: number;
+  /** A cobertura em dias depende da ficha técnica; sem ela no plano, vale só o estoque mínimo. */
+  comCobertura: boolean;
 }) {
   const partes = [
     abaixoMinimo ? `${abaixoMinimo} abaixo do mínimo` : null,
@@ -36,7 +39,9 @@ export function EstoqueAlerta({
       <CardHeader
         icone={<Package />}
         titulo="Estoque crítico"
-        descricao={partes.length ? partes.join(" · ") : "Cobertura calculada pelas vendas"}
+        descricao={
+          partes.length ? partes.join(" · ") : comCobertura ? "Cobertura calculada pelas vendas" : "Alertas pelo estoque mínimo"
+        }
       />
       <div className="flex-1 px-5 pb-4">
         {itens.length === 0 ? (
@@ -47,7 +52,9 @@ export function EstoqueAlerta({
             descricao={
               totalInsumos
                 ? "Nenhum insumo abaixo do mínimo. Avisamos quando algo estiver acabando."
-                : "Cadastre insumos e fichas técnicas para receber alertas automáticos."
+                : comCobertura
+                  ? "Cadastre insumos e fichas técnicas para receber alertas automáticos."
+                  : "Cadastre insumos com estoque mínimo para receber alertas automáticos."
             }
           />
         ) : (
@@ -57,7 +64,9 @@ export function EstoqueAlerta({
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <span className="truncate text-[13px] font-medium">{i.nome}</span>
                   <Badge tom={NIVEL_ESTOQUE[i.nivel].tom} ponto>
-                    {i.nivel === "ok" || i.nivel === "atencao" ? textoCobertura(i.cobertura) : NIVEL_ESTOQUE[i.nivel].rotulo}
+                    {comCobertura && (i.nivel === "ok" || i.nivel === "atencao")
+                      ? textoCobertura(i.cobertura)
+                      : NIVEL_ESTOQUE[i.nivel].rotulo}
                   </Badge>
                 </div>
                 <MedidorEstoque quantidade={i.quantidade} minimo={i.minimo} nivel={i.nivel} />
@@ -65,7 +74,7 @@ export function EstoqueAlerta({
                   <span>
                     {qtd(i.quantidade, i.unidade)} · mín. {qtd(i.minimo, i.unidade)}
                   </span>
-                  <span>{textoCobertura(i.cobertura)}</span>
+                  {comCobertura && <span>{textoCobertura(i.cobertura)}</span>}
                 </p>
               </li>
             ))}

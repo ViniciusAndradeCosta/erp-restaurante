@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FlaskConical, Plus, Trash2, UtensilsCrossed } from "lucide-react";
+import { FlaskConical, Lock, Plus, Trash2, UtensilsCrossed } from "lucide-react";
 import { toast } from "sonner";
+import { useRecurso } from "@/components/layout/shell-context";
 import { Button } from "@/components/ui/button";
 import { Campo } from "@/components/ui/campo";
 import { Segmentado } from "@/components/ui/controles";
@@ -14,6 +15,7 @@ import { Input, InputDinheiro, Select, Textarea } from "@/components/ui/input";
 import { useAcao } from "@/hooks/use-acao";
 import { useOpcoes } from "@/hooks/use-opcoes";
 import { centavosParaTexto } from "@/lib/formato";
+import { ConviteUpgrade } from "@/modules/planos/components/convite-upgrade";
 import { opcoesProduto, salvarFichaTecnica, salvarProduto } from "../actions";
 
 export type ProdutoEdicao = {
@@ -62,17 +64,18 @@ function Conteudo({
   fechar: () => void;
 }) {
   const router = useRouter();
+  const ficha = useRecurso("ficha_tecnica");
   const [aba, setAba] = useState(produto ? abaInicial : "dados");
   const { dados: opcoes } = useOpcoes(opcoesProduto, true, opcoesIniciais);
   const { onSubmit, pendente, erros, limparErro } = useAcao(salvarProduto, {
     silencioso: true,
     aoSucesso: (d) => {
       fechar();
-      if (!produto && d) {
+      if (!produto && d && ficha.liberado) {
         toast.success("Produto adicionado ao cardápio", {
           action: { label: "Montar ficha técnica", onClick: () => router.push(`/app/cardapio?produto=${d.id}&aba=ficha`) },
         });
-      } else toast.success("Produto atualizado");
+      } else toast.success(produto ? "Produto atualizado" : "Produto adicionado ao cardápio");
     },
   });
 
@@ -81,7 +84,7 @@ function Conteudo({
       <SheetHeader
         icone={<UtensilsCrossed />}
         titulo={produto ? produto.nome : "Novo produto"}
-        descricao={produto ? "Edite os dados e a ficha técnica" : "Aparece na hora para venda nos pedidos"}
+        descricao={produto ? (ficha.liberado ? "Edite os dados e a ficha técnica" : "Edite os dados do produto") : "Aparece na hora para venda nos pedidos"}
       />
       {produto && (
         <div className="border-b px-5 py-2.5">
@@ -91,7 +94,9 @@ function Conteudo({
             aoMudar={setAba}
             opcoes={[
               { valor: "dados", rotulo: "Dados do produto" },
-              { valor: "ficha", rotulo: "Ficha técnica", contagem: produto.ficha.length },
+              ficha.liberado
+                ? { valor: "ficha", rotulo: "Ficha técnica", contagem: produto.ficha.length }
+                : { valor: "ficha", rotulo: "Ficha técnica", icone: <Lock aria-label="Fora do seu plano" /> },
             ]}
           />
         </div>
@@ -152,8 +157,12 @@ function Conteudo({
             </Button>
           </SheetFooter>
         </form>
+      ) : !produto ? null : ficha.liberado ? (
+        <FichaTecnica produto={produto} insumos={opcoes?.insumos ?? []} fechar={fechar} />
       ) : (
-        produto && <FichaTecnica produto={produto} insumos={opcoes?.insumos ?? []} fechar={fechar} />
+        <SheetBody>
+          <ConviteUpgrade recurso="ficha_tecnica" plano={ficha.plano} variante="compacto" aoNavegar={fechar} />
+        </SheetBody>
       )}
     </div>
   );

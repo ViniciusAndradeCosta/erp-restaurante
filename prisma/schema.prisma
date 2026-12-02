@@ -15,8 +15,13 @@ datasource db {
 model Plano {
   id            String       @id @default(cuid())
   nome          String
+  descricao     String?      // frase curta exibida no site e na aba Assinatura
   precoCentavos Int
   limiteUsuarios Int         @default(3)
+  // Códigos dos recursos que o plano libera (catálogo em src/modules/planos/recursos.ts).
+  // Sem um código, o recurso fica bloqueado com convite de upgrade.
+  recursos      String[]     @default([])
+  destaque      Boolean      @default(false) // selo "Mais escolhido"
   ativo         Boolean      @default(true)
   assinaturas   Assinatura[]
   criadoEm      DateTime     @default(now())

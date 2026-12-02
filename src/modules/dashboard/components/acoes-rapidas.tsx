@@ -13,10 +13,16 @@ const icone =
   "flex size-8 items-center justify-center rounded-md bg-muted text-muted-foreground transition-colors group-hover:bg-primary-soft group-hover:text-primary [&_svg]:size-4";
 
 export function AcoesRapidas({ caixaAberto }: { caixaAberto: boolean }) {
-  const { abrirAcao, papel } = useShell();
+  const { abrirAcao, papel, recursos } = useShell();
   const acoes: { id: AcaoRapida; rotulo: string; icone: React.ReactNode; atalho?: string; ok: boolean }[] = [
     { id: "pedido", rotulo: "Novo pedido", icone: <ClipboardPlus />, atalho: "P", ok: true },
-    { id: "lancamento", rotulo: "Novo lançamento", icone: <HandCoins />, atalho: "L", ok: pode(papel, GESTAO) },
+    {
+      id: "lancamento",
+      rotulo: "Novo lançamento",
+      icone: <HandCoins />,
+      atalho: "L",
+      ok: pode(papel, GESTAO) && recursos.includes("financeiro"),
+    },
     { id: "estoque", rotulo: "Entrada de estoque", icone: <PackagePlus />, ok: pode(papel, GESTAO) },
     { id: "cliente", rotulo: "Novo cliente", icone: <UserPlus />, ok: pode(papel, ATENDIMENTO) },
     { id: "produto", rotulo: "Novo produto", icone: <UtensilsCrossed />, ok: pode(papel, GESTAO) },

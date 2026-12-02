@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { planosAtivos } from "@/modules/planos/queries";
 
 export async function dadosConfiguracoes(restauranteId: string) {
   const [restaurante, usuarios, planos] = await Promise.all([
@@ -21,7 +22,7 @@ export async function dadosConfiguracoes(restauranteId: string) {
       select: { id: true, nome: true, email: true, papel: true, ativo: true, criadoEm: true },
       orderBy: [{ ativo: "desc" }, { criadoEm: "asc" }],
     }),
-    db.plano.findMany({ where: { ativo: true }, orderBy: { precoCentavos: "asc" } }),
+    planosAtivos(),
   ]);
   return {
     restaurante: restaurante && {
@@ -34,7 +35,7 @@ export async function dadosConfiguracoes(restauranteId: string) {
       },
     },
     usuarios: usuarios.map((u) => ({ ...u, criadoEm: u.criadoEm.toISOString() })),
-    planos: planos.map((p) => ({ id: p.id, nome: p.nome, preco: p.precoCentavos, limiteUsuarios: p.limiteUsuarios })),
+    planos,
   };
 }
 

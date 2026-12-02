@@ -4,6 +4,7 @@ import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { BookOpenText, FlaskConical, Plus, Search, Tags, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
+import { useRecurso } from "@/components/layout/shell-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/controles";
@@ -36,8 +37,12 @@ export function ListaCardapio({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  // Sem a ficha técnica no plano, a coluna e o filtro "Sem ficha" somem; a aba da gaveta mostra o convite.
+  const comFicha = useRecurso("ficha_tecnica").liberado;
   const [busca, setBusca] = useState("");
-  const [filtro, setFiltro] = useState<Filtro>(filtroInicial === "sem-ficha" || filtroInicial === "inativos" ? filtroInicial : "todos");
+  const [filtro, setFiltro] = useState<Filtro>(
+    (filtroInicial === "sem-ficha" && comFicha) || filtroInicial === "inativos" ? (filtroInicial as Filtro) : "todos",
+  );
   const [edicao, setEdicao] = useState<{ id: string; aba: "dados" | "ficha" } | null>(
     produtoInicial ? { id: produtoInicial, aba: abaInicial ?? "dados" } : null,
   );
@@ -147,7 +152,7 @@ export function ListaCardapio({
               {chip("todos", "Todos", produtos.length)}
               {dados.categorias.map((c) => chip(`cat:${c.id}`, c.nome, c.produtos))}
               {inativos > 0 && chip("inativos", "Inativos", inativos)}
-              {semFicha > 0 && chip("sem-ficha", <><TriangleAlert className="size-3" /> Sem ficha técnica</>, semFicha)}
+              {comFicha && semFicha > 0 && chip("sem-ficha", <><TriangleAlert className="size-3" /> Sem ficha técnica</>, semFicha)}
             </div>
           </div>
 
@@ -159,7 +164,7 @@ export function ListaCardapio({
                   <TH>Categoria</TH>
                   <TH className="text-right">Preço</TH>
                   <TH className="text-right">Vendas 30d</TH>
-                  <TH>Ficha técnica</TH>
+                  {comFicha && <TH>Ficha técnica</TH>}
                   <TH className="text-right">Ativo</TH>
                 </tr>
               </THead>
@@ -177,22 +182,24 @@ export function ListaCardapio({
                     <TD>{p.categoria ? <Badge>{p.categoria}</Badge> : <span className="text-xs text-muted-foreground">—</span>}</TD>
                     <TD className="text-right font-medium tabular-nums">{reais(p.preco)}</TD>
                     <TD className="text-right tabular-nums">{p.vendidos30 ? numero(p.vendidos30) : "—"}</TD>
-                    <TD onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        disabled={!podeEditar}
-                        onClick={() => setEdicao({ id: p.id, aba: "ficha" })}
-                        className="rounded-md disabled:cursor-default"
-                      >
-                        {p.ficha.length ? (
-                          <Badge tom="success">
-                            <FlaskConical className="size-3" /> {p.ficha.length} {p.ficha.length === 1 ? "insumo" : "insumos"}
-                          </Badge>
-                        ) : (
-                          <Badge tom="warning">Sem ficha</Badge>
-                        )}
-                      </button>
-                    </TD>
+                    {comFicha && (
+                      <TD onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          disabled={!podeEditar}
+                          onClick={() => setEdicao({ id: p.id, aba: "ficha" })}
+                          className="rounded-md disabled:cursor-default"
+                        >
+                          {p.ficha.length ? (
+                            <Badge tom="success">
+                              <FlaskConical className="size-3" /> {p.ficha.length} {p.ficha.length === 1 ? "insumo" : "insumos"}
+                            </Badge>
+                          ) : (
+                            <Badge tom="warning">Sem ficha</Badge>
+                          )}
+                        </button>
+                      </TD>
+                    )}
                     <TD className="text-right" onClick={(e) => e.stopPropagation()}>
                       <Switch
                         checked={p.ativo}

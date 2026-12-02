@@ -11,6 +11,7 @@ import {
   CornerDownLeft,
   HandCoins,
   LoaderCircle,
+  Lock,
   Moon,
   PackagePlus,
   Search,
@@ -25,7 +26,7 @@ import { reais } from "@/lib/formato";
 import { ATENDIMENTO, GESTAO, pode } from "@/lib/papeis";
 import { carregarIndiceBusca, type IndiceBusca } from "@/modules/busca/actions";
 import { STATUS_PEDIDO } from "@/modules/vendas/regras";
-import { navPermitida } from "./nav";
+import { itemBloqueado, navPermitida } from "./nav";
 import { useShell, type AcaoRapida } from "./shell-context";
 
 const item =
@@ -36,7 +37,7 @@ const grupo =
 /** Ctrl+K / Cmd+K: navegar, buscar produtos/clientes/pedidos e disparar ações sem tirar a mão do teclado. */
 export function CommandPalette({ aberto, aoMudar }: { aberto: boolean; aoMudar: (v: boolean) => void }) {
   const router = useRouter();
-  const { papel, abrirAcao } = useShell();
+  const { papel, recursos, abrirAcao } = useShell();
   const { resolvedTheme, setTheme } = useTheme();
   const [busca, setBusca] = useState("");
   const [indice, setIndice] = useState<IndiceBusca | null>(null);
@@ -70,7 +71,14 @@ export function CommandPalette({ aberto, aoMudar }: { aberto: boolean; aoMudar: 
 
   const acoes: { id: AcaoRapida; rotulo: string; icone: React.ReactNode; atalho?: string; chaves: string; permitido: boolean }[] = [
     { id: "pedido", rotulo: "Nova venda / novo pedido", icone: <ClipboardPlus />, atalho: "P", chaves: "venda comanda mesa", permitido: true },
-    { id: "lancamento", rotulo: "Novo lançamento financeiro", icone: <HandCoins />, atalho: "L", chaves: "conta pagar receber despesa", permitido: pode(papel, GESTAO) },
+    {
+      id: "lancamento",
+      rotulo: "Novo lançamento financeiro",
+      icone: <HandCoins />,
+      atalho: "L",
+      chaves: "conta pagar receber despesa",
+      permitido: pode(papel, GESTAO) && recursos.includes("financeiro"),
+    },
     { id: "produto", rotulo: "Novo produto no cardápio", icone: <UtensilsCrossed />, chaves: "item prato bebida", permitido: pode(papel, GESTAO) },
     { id: "cliente", rotulo: "Novo cliente", icone: <UserPlus />, chaves: "cadastro pessoa", permitido: pode(papel, ATENDIMENTO) },
     { id: "estoque", rotulo: "Registrar entrada de estoque", icone: <PackagePlus />, chaves: "insumo compra estoque", permitido: pode(papel, GESTAO) },
@@ -136,6 +144,7 @@ export function CommandPalette({ aberto, aoMudar }: { aberto: boolean; aoMudar: 
                   <Icone />
                   <span>{n.rotulo}</span>
                   <span className="truncate text-xs text-muted-foreground">{n.descricao}</span>
+                  {itemBloqueado(n, recursos) && <Lock className="size-3.5! text-muted-foreground/70" aria-label="Fora do seu plano" />}
                   <ArrowRight className="ml-auto opacity-0 [[data-selected=true]_&]:opacity-100" />
                 </Command.Item>
               );

@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ATENDIMENTO, GESTAO, OPERA_CAIXA } from "@/lib/papeis";
+import type { RecursoBloqueavel } from "@/modules/planos/recursos";
 
 export type Contadores = {
   pedidosAbertos: number;
@@ -25,6 +26,8 @@ export type ItemNav = {
   descricao: string;
   icone: LucideIcon;
   papeis?: Papel[];
+  /** Fora do plano, o item continua no menu com cadeado e a tela mostra o convite de upgrade. */
+  recurso?: RecursoBloqueavel;
   contador?: (c: Contadores) => { valor: number; tom: "neutral" | "danger" | "warning" } | null;
 };
 
@@ -62,6 +65,7 @@ export const NAV: { grupo: string; itens: ItemNav[] }[] = [
         descricao: "Contas a pagar, a receber e fluxo de caixa",
         icone: Landmark,
         papeis: GESTAO,
+        recurso: "financeiro",
         contador: (c) => (c.contasVencidas ? { valor: c.contasVencidas, tom: "danger" } : null),
       },
     ],
@@ -79,6 +83,9 @@ export function navPermitida(papel: Papel) {
     (g) => g.itens.length > 0,
   );
 }
+
+/** O item depende de um recurso que o plano não libera. */
+export const itemBloqueado = (item: ItemNav, recursos: readonly string[]) => Boolean(item.recurso && !recursos.includes(item.recurso));
 
 export function itemAtivo(href: string, pathname: string) {
   return href === "/app" ? pathname === "/app" : pathname === href || pathname.startsWith(`${href}/`);
