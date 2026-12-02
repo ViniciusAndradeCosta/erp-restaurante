@@ -1,0 +1,42 @@
+import type { Metadata } from "next";
+import { Boxes, PackageX, TriangleAlert, Truck } from "lucide-react";
+import { KpiCard, PageHeader } from "@/components/ui/kpi";
+import { GESTAO } from "@/lib/papeis";
+import { exigirRestaurante } from "@/lib/tenant";
+import { ListaEstoque } from "@/modules/estoque/components/lista-estoque";
+import { listarInsumos } from "@/modules/estoque/queries";
+
+export const metadata: Metadata = { title: "Estoque" };
+
+export default async function Estoque() {
+  const { restauranteId } = await exigirRestaurante(GESTAO);
+  const insumos = await listarInsumos(restauranteId);
+  const esgotados = insumos.filter((i) => i.nivel === "esgotado").length;
+  // "Abaixo do mínimo" inclui os esgotados (mesmo número do menu lateral).
+  const criticos = insumos.filter((i) => i.nivel === "critico" || i.nivel === "esgotado").length;
+  const acabando = insumos.filter((i) => i.cobertura !== null && i.cobertura < 3).length;
+
+  return (
+    <div className="animate-enter">
+      <PageHeader
+        titulo="Estoque"
+        descricao="Insumos com baixa automática pela ficha técnica a cada pedido pago."
+      />
+      {insumos.length > 0 && (
+        <section className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resumo do estoque">
+          <KpiCard rotulo="Insumos cadastrados" valor={insumos.length} icone={<Boxes />} />
+          <KpiCard rotulo="Abaixo do mínimo" valor={criticos} icone={<TriangleAlert />} destaque={criticos ? "warning" : undefined} />
+          <KpiCard rotulo="Esgotados" valor={esgotados} icone={<PackageX />} destaque={esgotados ? "danger" : undefined} />
+          <KpiCard
+            rotulo="Acabam em até 3 dias"
+            valor={acabando}
+            icone={<Truck />}
+            rodape="Pelo consumo médio dos últimos 7 dias"
+            destaque={acabando ? "warning" : undefined}
+          />
+        </section>
+      )}
+      <ListaEstoque insumos={insumos} />
+    </div>
+  );
+}

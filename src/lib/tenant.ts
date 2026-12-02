@@ -1,8 +1,11 @@
 import "server-only";
+import { cache } from "react";
 import { redirect } from "next/navigation";
+import type { Papel } from "@prisma/client";
 import { db } from "./db";
 import { lerSessao } from "./session";
-import type { Papel } from "@prisma/client";
+
+const assinaturaDo = cache((restauranteId: string) => db.assinatura.findUnique({ where: { restauranteId } }));
 
 /**
  * Garante usuário logado, vinculado a um restaurante com assinatura válida.
@@ -15,9 +18,8 @@ export async function exigirRestaurante(papeis?: Papel[]) {
   if (!sessao.restauranteId) redirect("/admin");
   if (papeis && !papeis.includes(sessao.papel)) redirect("/app");
 
-  const assinatura = await db.assinatura.findUnique({
-    where: { restauranteId: sessao.restauranteId },
-  });
+  // cache(): layout e página da mesma requisição consultam a assinatura uma vez só.
+  const assinatura = await assinaturaDo(sessao.restauranteId);
   const agora = new Date();
   const liberado =
     assinatura &&
