@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Building2, Crown, Keyboard, Lock, Mail, Palette, Phone, UserPlus, UsersRound } from "lucide-react";
+import { Armchair, Bell, Building2, Crown, Keyboard, Lock, Mail, Palette, Percent, Phone, UserPlus, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { useRecurso } from "@/components/layout/shell-context";
 import { Badge } from "@/components/ui/badge";
@@ -19,16 +19,20 @@ import { formData, useAcao } from "@/hooks/use-acao";
 import { data, formatarCnpj, formatarTelefone, reais } from "@/lib/formato";
 import { ROTULO_PAPEL } from "@/lib/papeis";
 import { cn } from "@/lib/utils";
+import { AbaNotificacoes } from "@/modules/notificacoes/components/aba-notificacoes";
+import type { DadosNotificacoes } from "@/modules/notificacoes/queries";
 import { CartoesPlanos } from "@/modules/planos/components/cartoes-planos";
 import type { PlanoVitrine } from "@/modules/planos/recursos";
+import { TAXAS_SERVICO } from "@/modules/vendas/regras";
 import { adicionarMembro, alternarMembro, atualizarRestaurante } from "../actions";
 import type { DadosConfiguracoes } from "../queries";
 
-type Aba = "restaurante" | "equipe" | "assinatura" | "aparencia";
+type Aba = "restaurante" | "equipe" | "notificacoes" | "assinatura" | "aparencia";
 
 const ABAS: { id: Aba; rotulo: string; icone: React.ReactNode }[] = [
   { id: "restaurante", rotulo: "Restaurante", icone: <Building2 /> },
   { id: "equipe", rotulo: "Equipe", icone: <UsersRound /> },
+  { id: "notificacoes", rotulo: "Notificações", icone: <Bell /> },
   { id: "assinatura", rotulo: "Assinatura", icone: <Crown /> },
   { id: "aparencia", rotulo: "Aparência e atalhos", icone: <Palette /> },
 ];
@@ -40,7 +44,19 @@ const STATUS: Record<string, { rotulo: string; tom: "success" | "info" | "danger
   CANCELADA: { rotulo: "Cancelada", tom: "neutral" },
 };
 
-export function AbasConfiguracoes({ dados, abaInicial, usuarioId, agora }: { dados: DadosConfiguracoes; abaInicial: Aba; usuarioId: string; agora: number }) {
+export function AbasConfiguracoes({
+  dados,
+  notificacoes,
+  abaInicial,
+  usuarioId,
+  agora,
+}: {
+  dados: DadosConfiguracoes;
+  notificacoes: DadosNotificacoes;
+  abaInicial: Aba;
+  usuarioId: string;
+  agora: number;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const [aba, setAba] = useState<Aba>(abaInicial);
@@ -52,7 +68,7 @@ export function AbasConfiguracoes({ dados, abaInicial, usuarioId, agora }: { dad
 
   return (
     <div className="animate-enter">
-      <PageHeader titulo="Configurações" descricao="Dados da empresa, equipe, assinatura e preferências." />
+      <PageHeader titulo="Configurações" descricao="Dados da empresa, equipe, notificações, assinatura e preferências." />
       <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
         <nav className="flex gap-1 overflow-x-auto lg:flex-col" aria-label="Seções de configuração">
           {ABAS.map((a) => (
@@ -76,6 +92,7 @@ export function AbasConfiguracoes({ dados, abaInicial, usuarioId, agora }: { dad
         <div className="min-w-0 animate-enter" key={aba}>
           {aba === "restaurante" && <AbaRestaurante dados={dados} />}
           {aba === "equipe" && <AbaEquipe dados={dados} usuarioId={usuarioId} />}
+          {aba === "notificacoes" && <AbaNotificacoes dados={notificacoes} />}
           {aba === "assinatura" && <AbaAssinatura dados={dados} agora={agora} />}
           {aba === "aparencia" && <AbaAparencia />}
         </div>
@@ -88,6 +105,7 @@ function AbaRestaurante({ dados }: { dados: DadosConfiguracoes }) {
   const r = dados.restaurante;
   const [cnpj, setCnpj] = useState(r?.cnpj ? formatarCnpj(r.cnpj) : "");
   const [telefone, setTelefone] = useState(r?.telefone ?? "");
+  const lucroPrato = useRecurso("lucro_prato").liberado;
   const { onSubmit, pendente, erros, limparErro } = useAcao(atualizarRestaurante);
   return (
     <Card>
@@ -128,6 +146,48 @@ function AbaRestaurante({ dados }: { dados: DadosConfiguracoes }) {
               className="tabular-nums"
             />
           </Campo>
+        </div>
+        <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
+          <Campo
+            rotulo={
+              <span className="flex items-center gap-1.5">
+                <Armchair className="size-3.5 text-muted-foreground" /> Taxa de serviço nas mesas
+              </span>
+            }
+            htmlFor="taxa-servico"
+            erro={erros.taxaServico}
+            dica="Entra sozinha nas comandas de mesa. O garçom retira se o cliente pedir."
+          >
+            <Select id="taxa-servico" name="taxaServico" defaultValue={String(r?.taxaServico ?? 0)}>
+              {TAXAS_SERVICO.map((t) => (
+                <option key={t} value={t}>
+                  {t ? `${t}%` : "Não cobrar"}
+                </option>
+              ))}
+            </Select>
+          </Campo>
+          {lucroPrato && (
+            <Campo
+              rotulo="Meta de CMV"
+              htmlFor="meta-cmv"
+              erro={erros.metaCmv}
+              dica="Custo dos insumos ÷ preço de venda. Pratos acima da meta aparecem com margem baixa."
+            >
+              <Input
+                id="meta-cmv"
+                name="metaCmv"
+                type="number"
+                inputMode="numeric"
+                min={15}
+                max={70}
+                defaultValue={r?.metaCmv ?? 35}
+                sufixo={<Percent className="size-3.5" />}
+                invalido={Boolean(erros.metaCmv)}
+                onChange={() => limparErro("metaCmv")}
+                className="tabular-nums"
+              />
+            </Campo>
+          )}
         </div>
         <div className="flex justify-end border-t pt-4">
           <Button type="submit" carregando={pendente}>
@@ -306,7 +366,7 @@ function AbaAssinatura({ dados, agora }: { dados: DadosConfiguracoes; agora: num
       <CartoesPlanos className="mt-2" planos={dados.planos} atualId={a?.plano.id} acao={botaoPlano} />
       <p className="text-xs text-muted-foreground">
         A cobrança recorrente online (Pix, boleto e cartão) chega na próxima versão. Até lá, a ativação e a troca de plano são
-        feitas pelo time comercial. Itens “em breve” estão em desenvolvimento e entram no plano assim que forem lançados.
+        feitas pelo time comercial.
       </p>
     </div>
   );

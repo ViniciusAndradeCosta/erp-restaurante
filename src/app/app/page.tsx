@@ -18,6 +18,7 @@ import { ChecklistCard } from "@/modules/dashboard/components/checklist-card";
 import { ContasDoDia } from "@/modules/dashboard/components/contas-do-dia";
 import { EstoqueAlerta } from "@/modules/dashboard/components/estoque-alerta";
 import { InsightsCard } from "@/modules/dashboard/components/insights-card";
+import { LucroPratos } from "@/modules/dashboard/components/lucro-pratos";
 import { dadosDashboard } from "@/modules/dashboard/queries";
 import { convitesDeUpgrade } from "@/modules/planos/acesso";
 import { ConviteUpgrade } from "@/modules/planos/components/convite-upgrade";
@@ -30,11 +31,14 @@ export default async function Painel() {
   const s = await exigirRestaurante();
   const financeiro = temRecurso(s.plano.recursos, "financeiro");
   const fichaTecnica = temRecurso(s.plano.recursos, "ficha_tecnica");
+  const gestao = pode(s.papel, GESTAO);
+  // Custos e margens são da gestão (dono e gerente).
+  const lucro = gestao && temRecurso(s.plano.recursos, "lucro_prato");
+  const sugestao = gestao && temRecurso(s.plano.recursos, "sugestao_preco");
   const [d, upgrade] = await Promise.all([
-    dadosDashboard(s.restauranteId, { financeiro, fichaTecnica }),
+    dadosDashboard(s.restauranteId, { financeiro, fichaTecnica, lucro, sugestao }),
     convitesDeUpgrade(s.plano.recursos),
   ]);
-  const gestao = pode(s.papel, GESTAO);
   const { kpis } = d;
   const total30 = d.serie.reduce((t, p) => t + p.valor, 0);
   const primeiroNome = s.nome.split(" ")[0];
@@ -274,6 +278,7 @@ export default async function Painel() {
             comCobertura={fichaTecnica}
           />
         )}
+        {d.margens && <LucroPratos margens={d.margens} />}
       </div>
     </div>
   );

@@ -3,6 +3,7 @@ import type { Contadores } from "@/components/layout/nav";
 import { db } from "@/lib/db";
 import { chaveCivil, chaveDia, dataCivil, diaDaSemana, inicioDaChave, somarDiasChave } from "@/lib/datas";
 import { calcularVariacao, chaveData, chaveDiaMes, chaveSemana } from "@/lib/formato";
+import { margensDoCardapio } from "@/modules/cardapio/margens";
 import { consumoDiarioPorInsumo } from "@/modules/estoque/queries";
 import { NIVEL_ESTOQUE, coberturaDias, nivelEstoque } from "@/modules/estoque/regras";
 import { projetarFluxo } from "@/modules/financeiro/regras";
@@ -13,21 +14,22 @@ import { gerarInsights } from "./insights";
 /** Badges do menu lateral (consultas de contagem, baratas). Sem o financeiro no plano, não há contas a contar. */
 export async function contadoresShell(restauranteId: string, plano: { financeiro: boolean }): Promise<Contadores> {
   const hoje = dataCivil(chaveDia());
-  const [pedidosAbertos, estoqueCritico, contasVencidas, caixa] = await Promise.all([
+  const [pedidosAbertos, mesas, estoqueCritico, contasVencidas, caixa] = await Promise.all([
     db.pedido.count({ where: { restauranteId, status: { in: FLUXO } } }),
+    db.pedido.groupBy({ by: ["mesaId"], where: { restauranteId, tipo: "MESA", status: { in: FLUXO }, mesaId: { not: null } } }),
     db.insumo.count({ where: { restauranteId, quantidade: { lte: db.insumo.fields.estoqueMinimo } } }),
     plano.financeiro
       ? db.lancamento.count({ where: { restauranteId, tipo: "PAGAR", pagoEm: null, vencimento: { lt: hoje } } })
       : Promise.resolve(0),
     db.caixa.findFirst({ where: { restauranteId, fechadoEm: null }, select: { id: true } }),
   ]);
-  return { pedidosAbertos, estoqueCritico, contasVencidas, caixaAberto: Boolean(caixa) };
+  return { pedidosAbertos, mesasOcupadas: mesas.length, estoqueCritico, contasVencidas, caixaAberto: Boolean(caixa) };
 }
 
 const somaPor = <T,>(itens: T[], valor: (t: T) => number) => itens.reduce((s, i) => s + valor(i), 0);
 
 /** Recursos do plano que mudam o painel: sem eles, os alertas e blocos correspondentes saem. */
-type RecursosPainel = { financeiro: boolean; fichaTecnica: boolean };
+type RecursosPainel = { financeiro: boolean; fichaTecnica: boolean; lucro: boolean; sugestao: boolean };
 
 export async function dadosDashboard(restauranteId: string, plano: RecursosPainel) {
   const agora = new Date();
@@ -59,6 +61,8 @@ export async function dadosDashboard(restauranteId: string, plano: RecursosPaine
       orderBy: [{ vencimento: "asc" }, { valorCentavos: "desc" }],
     });
 
+  // Lucro por prato: card do painel e alerta de margem (em paralelo com o resto).
+  const margensP = plano.lucro ? margensDoCardapio(restauranteId) : Promise.resolve(null);
   const [
     restaurante,
     pagamentos,
@@ -246,6 +250,7 @@ export async function dadosDashboard(restauranteId: string, plano: RecursosPaine
       : null;
   const [caixas, vendasTotais, usuarios] = contagem;
 
+  const margens = await margensP;
   const insights = gerarInsights({
     contasVencidas: { quantidade: vencidas.length, total: somaPor(vencidas, (l) => l.valorCentavos) },
     contasHoje: { quantidade: venceHoje.length, total: somaPor(venceHoje, (l) => l.valorCentavos) },
@@ -263,6 +268,13 @@ export async function dadosDashboard(restauranteId: string, plano: RecursosPaine
     produtosSemFicha: plano.fichaTecnica ? produtos.filter((p) => p.ativo && p._count.fichaTecnica === 0).length : 0,
     temInsumos: insumos.length > 0,
     diasTrial,
+    margem: margens
+      ? {
+          meta: margens.meta,
+          acima: margens.acimaDaMeta.map((p) => ({ nome: p.nome, cmv: p.cmv, sugerido: p.sugerido })),
+          sugestao: plano.sugestao,
+        }
+      : null,
   });
 
   const checklist = montarChecklist({
@@ -309,6 +321,7 @@ export async function dadosDashboard(restauranteId: string, plano: RecursosPaine
       totalInsumos: insumos.length,
     },
     insights,
+    margens,
     checklist,
     caixaAberto: Boolean(caixa),
   };

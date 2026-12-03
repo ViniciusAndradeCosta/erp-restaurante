@@ -3,17 +3,18 @@
 import { useState } from "react";
 import Link from "next/link";
 import { PackagePlus, Scale } from "lucide-react";
+import { useRecurso } from "@/components/layout/shell-context";
 import { Button } from "@/components/ui/button";
 import { Campo } from "@/components/ui/campo";
 import { Segmentado } from "@/components/ui/controles";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input, Select } from "@/components/ui/input";
+import { Input, InputDinheiro, Select } from "@/components/ui/input";
 import { useAcao } from "@/hooks/use-acao";
 import { useOpcoes } from "@/hooks/use-opcoes";
 import { movimentarEstoque, opcoesInsumos } from "../actions";
-import { qtd } from "../regras";
+import { custoPorUnidade, qtd } from "../regras";
 
-type Insumo = { id: string; nome: string; unidade: string; quantidade: number };
+type Insumo = { id: string; nome: string; unidade: string; quantidade: number; custo?: number | null };
 
 /** Entrada de mercadoria ou ajuste de inventário, de qualquer tela. */
 export function MovimentoEstoqueDialog({
@@ -41,6 +42,7 @@ function Formulario({ insumo, tipoInicial, fechar }: { insumo: Insumo | null; ti
   const [insumoId, setInsumoId] = useState(insumo?.id ?? "");
   const { dados: insumos, carregando } = useOpcoes(opcoesInsumos, !insumo);
   const { onSubmit, pendente, erros } = useAcao(movimentarEstoque, { aoSucesso: fechar });
+  const comCusto = useRecurso("lucro_prato").liberado;
   const atual = insumo ?? insumos?.find((i) => i.id === insumoId) ?? null;
 
   return (
@@ -93,6 +95,11 @@ function Formulario({ insumo, tipoInicial, fechar }: { insumo: Insumo | null; ti
           <p className="rounded-lg bg-muted/60 px-3 py-2 text-[13px]">
             <span className="text-muted-foreground">Estoque atual de {atual.nome}: </span>
             <strong className="tabular-nums">{qtd(atual.quantidade, atual.unidade)}</strong>
+            {comCusto && atual.custo != null && (
+              <span className="block text-xs text-muted-foreground tabular-nums">
+                Custo médio: {custoPorUnidade(atual.custo, atual.unidade)}
+              </span>
+            )}
           </p>
         )}
         <Campo rotulo={tipo === "ENTRADA" ? "Quantidade recebida" : "Quantidade contada"} htmlFor="quantidade-mov" erro={erros.quantidade}>
@@ -107,6 +114,17 @@ function Formulario({ insumo, tipoInicial, fechar }: { insumo: Insumo | null; ti
             invalido={Boolean(erros.quantidade)}
           />
         </Campo>
+        {comCusto && tipo === "ENTRADA" && (
+          <Campo
+            rotulo="Valor pago"
+            htmlFor="valor-pago"
+            erro={erros.valorPago}
+            opcional
+            dica="Total da nota para essa quantidade. Atualiza o custo médio e o lucro por prato."
+          >
+            <InputDinheiro id="valor-pago" name="valorPago" placeholder="0,00" invalido={Boolean(erros.valorPago)} />
+          </Campo>
+        )}
         <DialogFooter className="mt-0">
           <Button type="submit" carregando={pendente} className="w-full">
             {tipo === "ENTRADA" ? "Registrar entrada" : "Salvar ajuste"}

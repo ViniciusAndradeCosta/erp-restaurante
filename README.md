@@ -15,11 +15,13 @@ ERP SaaS multi-tenant para restaurantes, vendido por assinatura mensal.
 |---|---|---|---|
 | Preço | R$ 99/mês | R$ 199/mês | R$ 399/mês |
 | Usuários | até 3 | até 10 | até 30 |
-| Pedidos, caixa, cardápio, clientes, estoque com alerta de mínimo e alertas no painel | ✓ | ✓ | ✓ |
+| Pedidos, comandas por mesa, caixa, cardápio, clientes, estoque com alerta de mínimo e alertas no painel | ✓ | ✓ | ✓ |
 | Ficha técnica com baixa automática no estoque | | ✓ | ✓ |
 | Financeiro (contas a pagar/receber e fluxo de caixa) | | ✓ | ✓ |
-| Lucro por prato e alertas no celular + resumo diário por e-mail (em breve) | | ✓ | ✓ |
-| Sugestão de preço e resumo/alertas no WhatsApp (em breve) | | | ✓ |
+| Lucro por prato (custo, CMV e margem) | | ✓ | ✓ |
+| Alertas no celular e resumo diário por e-mail | | ✓ | ✓ |
+| Alerta de margem com sugestão de preço (aplicada em 1 clique) | | | ✓ |
+| Resumo diário e alertas no WhatsApp | | | ✓ |
 | Suporte | e-mail | chat | prioritário + implantação |
 
 Fora do plano, o módulo continua visível com cadeado e mostra um convite de upgrade (menu, painel, Financeiro e aba de ficha técnica); as Server Actions também recusam. A demonstração usa o Premium.
@@ -29,14 +31,17 @@ Fora do plano, o módulo continua visível com cadeado e mostra um convite de up
 - **Insights proativos:** contas vencidas/vencendo, "giro alto + estoque baixo", insumos abaixo do mínimo, pedidos atrasados, queda de ticket, produtos em alta, caixa esquecido aberto.
 - **Checklist de primeiros passos**, derivado dos próprios dados.
 - **Pedidos:** quadro por etapa (kanban) ou lista, filtros por origem, busca, tempo de espera com alerta de atraso, comanda com seleção rápida de produtos, observações, pagamento dividido (÷2, ÷3, ÷4), troco e "Desfazer".
+- **Mesas:** mapa por área (livres, ocupadas, pediram a conta), abrir comanda em 1 toque, pessoas por mesa, taxa de serviço opcional, transferir ou juntar mesas, divisão por pessoa e conta impressa em 80 mm (`/impressao/conta/[id]`). Mesas são criadas em lote e editadas em "Gerenciar mesas".
 - **Caixa:** abertura, sangria/suprimento, recebido por forma de pagamento, fechamento com diferença (sobra/falta) e histórico conferido.
 
 **Gestão**
 - **Cardápio:** produtos em gaveta lateral, categorias, ativar/desativar, vendas em 30 dias e **ficha técnica** editável.
+- **Lucro por prato:** com o custo dos insumos (informado no cadastro ou calculado pelo custo médio das entradas), cada prato mostra custo, CMV e lucro por unidade; o painel mostra o lucro dos últimos 30 dias. Pratos acima da meta de CMV (Configurações › Restaurante) ganham preço sugerido, arredondado no ",90".
 - **Estoque:** insumos, entrada e ajuste de inventário, cobertura em dias pelo consumo real e alertas de mínimo.
 - **Clientes:** cadastro, segmentos (recorrentes, novos, inativos), pedidos e total gasto por cliente.
 - **Financeiro:** contas a pagar e a receber, repetição mensal, baixa/estorno e projeção de saldo para 30 dias.
-- **Configurações:** dados da empresa (CNPJ validado), equipe com limite do plano, assinatura com a comparação dos planos, tema e atalhos.
+- **Notificações:** resumo diário (e-mail, celular, WhatsApp) e alertas na hora (estoque, pedido atrasado, contas, caixa aberto, margem), configurados em Configurações › Notificações, com prévia e envio de teste.
+- **Configurações:** dados da empresa (CNPJ validado), taxa de serviço e meta de CMV, equipe com limite do plano, assinatura com a comparação dos planos, tema e atalhos.
 - **Administração do SaaS** (`/admin`): MRR, ativos, em teste, inadimplentes e demonstrações.
 
 **Experiência**
@@ -59,11 +64,11 @@ src/
   lib/                 db, sessão, tenant, datas no fuso, formatação, e-mail
 ```
 
-Domínios: `auth`, `dashboard`, `vendas`, `financeiro`, `cardapio`, `estoque`, `clientes`, `configuracoes`, `planos`, `admin` e `busca`.
+Domínios: `auth`, `dashboard`, `vendas`, `mesas`, `financeiro`, `cardapio`, `estoque`, `clientes`, `configuracoes`, `notificacoes`, `planos`, `admin` e `busca`.
 
 **Regras importantes**
 - Multi-tenant: use sempre o `restauranteId` devolvido por `exigirRestaurante()`.
-- Planos: cada plano guarda em `Plano.recursos` os códigos que libera (catálogo e selo "em breve" em `src/modules/planos/recursos.ts`). Telas consultam `temRecurso(s.plano.recursos, …)` e mostram `ConviteUpgrade`; Server Actions de recurso pago usam `exigirRecurso()`. Ao lançar um recurso "em breve", tire o `emBreve` do catálogo.
+- Planos: cada plano guarda em `Plano.recursos` os códigos que libera (catálogo em `src/modules/planos/recursos.ts`, que ainda aceita o selo `emBreve` para recursos futuros). Telas consultam `temRecurso(s.plano.recursos, …)` e mostram `ConviteUpgrade`; Server Actions de recurso pago usam `exigirRecurso()`.
 - Datas são calculadas no fuso `America/Sao_Paulo` (configurável em `NEXT_PUBLIC_FUSO_HORARIO`), então "hoje" não muda às 21h num servidor em UTC.
 - O tema fica em `src/app/globals.css`: tokens semânticos claro/escuro, com índigo como cor primária.
 
@@ -81,12 +86,29 @@ npm run dev
 
 Superadmin padrão: `admin@erp.local` / `admin12345` (defina `SUPERADMIN_EMAIL` e `SUPERADMIN_SENHA` antes do seed em produção).
 
-Variáveis opcionais: `APP_URL` (base dos links de e-mail) e `NEXT_PUBLIC_FUSO_HORARIO`.
+Variáveis opcionais: `APP_URL` (base dos links de e-mail) e `NEXT_PUBLIC_FUSO_HORARIO`. As das notificações estão abaixo.
 
 ## Antes de publicar
 
 - **Conteúdo de marketing ilustrativo:** os números e o depoimento em `src/modules/auth/vitrine.ts` são exemplos de layout. Substitua por dados reais.
-- **E-mail:** `src/lib/email.ts` ainda só imprime no terminal. Conecte um provedor (Resend, SES, SMTP) para a recuperação de senha funcionar em produção.
+- **Notificações:** o código está pronto; cada canal só envia de verdade depois que o serviço é ligado. Sem as variáveis, a mensagem aparece no terminal (útil em desenvolvimento).
+
+## Notificações: como ligar
+
+O agendador é a rota `GET /api/cron/notificacoes`, chamada a cada 15 minutos com `Authorization: Bearer $CRON_SECRET` (na Vercel, o `vercel.json` já agenda; em outro servidor, use um cron: `curl -H "Authorization: Bearer $CRON_SECRET" https://app.seudominio.com.br/api/cron/notificacoes`). Cada aviso sai uma vez por canal (tabela `NotificacaoEnviada`); demonstrações e assinaturas vencidas ficam de fora. Em desenvolvimento a rota roda sem segredo e aceita `?restaurante=<id>`.
+
+| Canal | Serviço | Variáveis |
+|---|---|---|
+| E-mail (resumo diário e recuperação de senha) | [Resend](https://resend.com) | `RESEND_API_KEY`, `EMAIL_REMETENTE` (domínio verificado) |
+| Celular (Web Push, sem custo por mensagem) | navegador do aparelho | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_ASSUNTO` (gere com `npx web-push generate-vapid-keys`) |
+| WhatsApp (só Premium) | WhatsApp Cloud API (Meta) | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`; opcionais `WHATSAPP_TEMPLATE_RESUMO`, `WHATSAPP_TEMPLATE_ALERTA`, `WHATSAPP_IDIOMA`, `WHATSAPP_API_VERSAO` |
+
+No WhatsApp, mensagens iniciadas pela empresa exigem templates aprovados no WhatsApp Manager (categoria Utilidade, idioma pt_BR):
+
+- `resumo_diario`: `Resumo de {{2}} · {{1}}. Faturamento: {{3}}. {{4}}`
+- `alerta`: `{{1}}: {{2}}. {{3}} Abrir: {{4}}`
+
+No iPhone, os alertas no celular funcionam com o Comanda adicionado à Tela de Início (iOS 16.4+); o `manifest` e o `public/sw.js` já estão prontos.
 
 ## Stack
 
@@ -95,6 +117,6 @@ Next.js 16 (App Router, Server Actions) · React 19 · TypeScript · Tailwind CS
 ## Próximos passos
 
 1. Cobrança recorrente automática (Asaas: Pix, boleto e cartão) com webhook atualizando a assinatura.
-2. Tela da cozinha (KDS) e impressão de comandas.
+2. Tela da cozinha (KDS) e impressão de pedidos na cozinha.
 3. Histórico de movimentações de estoque e relatórios por período.
 4. Emissão de NFC-e (Focus NFe ou PlugNotas) e integração com iFood.

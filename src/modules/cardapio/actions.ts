@@ -9,6 +9,8 @@ import { GESTAO } from "@/lib/papeis";
 import { sucesso, type Resultado } from "@/lib/resultado";
 import { exigirRestaurante } from "@/lib/tenant";
 import { exigirRecurso } from "@/modules/planos/acesso";
+import { temRecurso } from "@/modules/planos/recursos";
+import { custoDoPrato, precoSugerido } from "./lucro";
 
 function atualizar() {
   revalidatePath("/app", "layout");
@@ -143,12 +145,55 @@ export async function salvarFichaTecnica(form: FormData): Promise<Resultado> {
   });
 }
 
+// ---------- Sugestão de preço ----------
+
+/**
+ * Aplica o preço sugerido (o que traz o CMV de volta à meta). Com `preco`, volta ao preço informado
+ * (o "Desfazer" do aviso).
+ */
+export async function aplicarPrecoSugerido(form: FormData): Promise<Resultado<{ anterior: number; novo: number }>> {
+  return executar(async () => {
+    const { restauranteId } = await exigirRecurso("sugestao_preco", GESTAO);
+    const produto = await db.produto.findFirst({
+      where: { id: String(form.get("produtoId") ?? ""), restauranteId },
+      include: { fichaTecnica: { select: { quantidade: true, insumo: { select: { custo: true } } } } },
+    });
+    if (!produto) throw new ErroNegocio("Produto não encontrado");
+
+    let novo: number;
+    const desfazer = String(form.get("preco") ?? "");
+    if (desfazer) {
+      const v = tentarCentavos(desfazer);
+      if (!v) throw new ErroNegocio("Preço inválido");
+      novo = v;
+    } else {
+      const custo = custoDoPrato(
+        produto.fichaTecnica.map((f) => ({ quantidade: Number(f.quantidade), custo: f.insumo.custo === null ? null : Number(f.insumo.custo) })),
+      );
+      if (!custo) throw new ErroNegocio("Cadastre o custo dos insumos da ficha técnica para calcular o preço sugerido");
+      const restaurante = await db.restaurante.findUnique({ where: { id: restauranteId }, select: { metaCmv: true } });
+      novo = precoSugerido(custo.centavos, restaurante?.metaCmv ?? 35);
+      if (novo <= produto.precoCentavos) throw new ErroNegocio(`${produto.nome} já está dentro da meta de CMV`);
+    }
+    await db.produto.update({ where: { id: produto.id }, data: { precoCentavos: novo } });
+    atualizar();
+    return sucesso(`${produto.nome}: de ${reais(produto.precoCentavos)} para ${reais(novo)}`, {
+      anterior: produto.precoCentavos,
+      novo,
+    });
+  });
+}
+
 /** Opções do formulário de produto (cadastro rápido global). */
 export async function opcoesProduto() {
-  const { restauranteId } = await exigirRestaurante(GESTAO);
+  const { restauranteId, plano } = await exigirRestaurante(GESTAO);
+  const lucro = temRecurso(plano.recursos, "lucro_prato");
   const [categorias, insumos] = await Promise.all([
     db.categoria.findMany({ where: { restauranteId }, select: { id: true, nome: true }, orderBy: [{ ordem: "asc" }, { nome: "asc" }] }),
-    db.insumo.findMany({ where: { restauranteId }, select: { id: true, nome: true, unidade: true }, orderBy: { nome: "asc" } }),
+    db.insumo.findMany({ where: { restauranteId }, select: { id: true, nome: true, unidade: true, custo: true }, orderBy: { nome: "asc" } }),
   ]);
-  return { categorias, insumos };
+  return {
+    categorias,
+    insumos: insumos.map((i) => ({ id: i.id, nome: i.nome, unidade: i.unidade, custo: lucro && i.custo !== null ? Number(i.custo) : null })),
+  };
 }

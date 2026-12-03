@@ -21,7 +21,8 @@ export function Input({ className, icone, sufixo, invalido, wrapperClassName, ..
       {...props}
     />
   );
-  if (!icone && !sufixo) return input;
+  // wrapperClassName também vale sem ícone (largura e flex do campo dentro de linhas e grades).
+  if (!icone && !sufixo && !wrapperClassName) return input;
   return (
     <div className={cn("relative", wrapperClassName)}>
       {icone && (

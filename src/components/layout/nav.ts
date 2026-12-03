@@ -1,5 +1,6 @@
 import type { Papel } from "@prisma/client";
 import {
+  Armchair,
   BookOpenText,
   ClipboardList,
   Landmark,
@@ -15,6 +16,7 @@ import type { RecursoBloqueavel } from "@/modules/planos/recursos";
 
 export type Contadores = {
   pedidosAbertos: number;
+  mesasOcupadas: number;
   estoqueCritico: number;
   contasVencidas: number;
   caixaAberto: boolean;
@@ -42,6 +44,13 @@ export const NAV: { grupo: string; itens: ItemNav[] }[] = [
         descricao: "Comandas de mesa, balcão e delivery",
         icone: ClipboardList,
         contador: (c) => (c.pedidosAbertos ? { valor: c.pedidosAbertos, tom: "neutral" } : null),
+      },
+      {
+        href: "/app/mesas",
+        rotulo: "Mesas",
+        descricao: "Mapa do salão com a comanda de cada mesa",
+        icone: Armchair,
+        contador: (c) => (c.mesasOcupadas ? { valor: c.mesasOcupadas, tom: "neutral" } : null),
       },
       { href: "/app/caixa", rotulo: "Caixa", descricao: "Abertura, sangria, suprimento e fechamento", icone: Wallet, papeis: OPERA_CAIXA },
     ],

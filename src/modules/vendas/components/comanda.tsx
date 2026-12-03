@@ -3,9 +3,10 @@
 import { useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { FormaPagamento, StatusPedido } from "@prisma/client";
+import type { FormaPagamento, StatusPedido, TipoPedido } from "@prisma/client";
 import {
   ArrowRight,
+  ArrowRightLeft,
   Banknote,
   Ban,
   Check,
@@ -15,10 +16,13 @@ import {
   MessageSquarePlus,
   Minus,
   Plus,
+  Printer,
   QrCode,
+  Receipt,
   Search,
   Ticket,
   Trash2,
+  Users,
   UtensilsCrossed,
   Wallet,
 } from "lucide-react";
@@ -34,20 +38,24 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { EmptyState, Progresso } from "@/components/ui/feedback";
 import { Input, InputDinheiro } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/kpi";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { DURACAO_DESFAZER, formData } from "@/hooks/use-acao";
 import { centavosParaTexto, hora, reais, tentarCentavos } from "@/lib/formato";
 import { cn, contem } from "@/lib/utils";
+import { TransferirMesaDialog } from "@/modules/mesas/components/transferir-mesa-dialog";
 import {
   adicionarItem,
   alterarQuantidade,
+  alternarTaxaServico,
   avancarStatus,
   cancelarPedido,
+  definirPessoas,
+  pedirConta,
   receberPagamento,
   removerItem,
 } from "../actions";
 import type { ProdutoVenda } from "../queries";
-import { FORMAS, PROXIMO_STATUS, ROTULO_FORMA, STATUS_PEDIDO, encerrado } from "../regras";
+import { FORMAS, PROXIMO_STATUS, ROTULO_FORMA, STATUS_PEDIDO, divisoesConta, encerrado, valorTaxa } from "../regras";
 import { TempoPedido, useAgora } from "./tempo";
 
 export type ItemComanda = {
@@ -62,8 +70,13 @@ export type ItemComanda = {
 export type PedidoComanda = {
   id: string;
   numero: number;
+  tipo: TipoPedido;
   status: StatusPedido;
   origem: string;
+  mesa: { numero: number; area: string | null } | null;
+  pessoas: number | null;
+  taxaServico: number;
+  contaPedidaEm: string | null;
   criadoEm: string;
   fechadoEm: string | null;
   atendente: string | null;
@@ -93,12 +106,15 @@ export function Comanda({
   caixaAberto,
   podeReceber,
   agoraServidor,
+  taxaPadrao,
 }: {
   pedido: PedidoComanda;
   produtos: ProdutoVenda[];
   caixaAberto: boolean;
   podeReceber: boolean;
   agoraServidor: number;
+  /** Taxa de serviço padrão do restaurante (%), usada ao incluir a taxa na comanda. */
+  taxaPadrao: number;
 }) {
   const router = useRouter();
   const confirmar = useConfirmar();
@@ -120,8 +136,17 @@ export function Comanda({
     return atual.map((i) => (i.id === op.id ? { ...i, quantidade: Math.max(1, i.quantidade + op.delta) } : i));
   });
 
+  const [taxaPct, taxaOtimista] = useOptimistic(pedido.taxaServico);
+  const [pessoas, pessoasOtimista] = useOptimistic(pedido.pessoas);
+  const [transferir, setTransferir] = useState(false);
+
+  const ehMesa = pedido.tipo === "MESA";
+  const voltar = ehMesa ? { href: "/app/mesas", rotulo: "Mesas" } : { href: "/app/pedidos", rotulo: "Pedidos" };
   const editavel = !encerrado(pedido.status);
-  const total = itens.reduce((s, i) => s + i.quantidade * i.precoUnit, 0);
+  const subtotal = itens.reduce((s, i) => s + i.quantidade * i.precoUnit, 0);
+  const taxa = valorTaxa(subtotal, taxaPct);
+  const total = subtotal + taxa;
+  const mostraTaxa = ehMesa || pedido.taxaServico > 0;
   const pago = pedido.pagamentos.reduce((s, p) => s + p.valor, 0);
   const restante = Math.max(0, total - pago);
   const st = STATUS_PEDIDO[pedido.status];
@@ -166,6 +191,43 @@ export function Comanda({
     });
   }
 
+  function alternarTaxa() {
+    iniciar(async () => {
+      taxaOtimista(taxaPct ? 0 : taxaPadrao || 10);
+      const r = await alternarTaxaServico(formData({ pedidoId: pedido.id }));
+      if (r.ok) toast.success(r.mensagem, { duration: 1800 });
+      else toast.error(r.erro);
+    });
+  }
+
+  function mudarPessoas(n: number) {
+    const novo = Math.min(99, Math.max(1, n));
+    iniciar(async () => {
+      pessoasOtimista(novo);
+      const r = await definirPessoas(formData({ pedidoId: pedido.id, pessoas: novo }));
+      if (!r.ok) toast.error(r.erro);
+    });
+  }
+
+  function marcarConta() {
+    iniciar(async () => {
+      const r = await pedirConta(formData({ pedidoId: pedido.id }));
+      if (r.ok) toast.success(`Mesa ${pedido.mesa?.numero ?? ""} marcada: pediu a conta`, { duration: 2500 });
+      else toast.error(r.erro);
+    });
+  }
+
+  function imprimir() {
+    // Abre já no clique (sem esperar o servidor) para o navegador não bloquear a janela.
+    window.open(`/impressao/conta/${pedido.id}`, "_blank", "noopener");
+    if (ehMesa && editavel && !pedido.contaPedidaEm) {
+      iniciar(async () => {
+        const r = await pedirConta(formData({ pedidoId: pedido.id }));
+        if (!r.ok) toast.error(r.erro);
+      });
+    }
+  }
+
   function avancar() {
     iniciarAvanco(async () => {
       const r = await avancarStatus(formData({ pedidoId: pedido.id }));
@@ -186,37 +248,58 @@ export function Comanda({
     const r = await cancelarPedido(formData({ pedidoId: pedido.id }));
     if (!r.ok) return void toast.error(r.erro);
     toast.success(r.mensagem);
-    router.push("/app/pedidos");
+    router.push(voltar.href);
   }
 
   return (
     <div className="animate-enter">
       <PageHeader
-        voltar={{ href: "/app/pedidos", rotulo: "Pedidos" }}
+        voltar={voltar}
         titulo={
           <span className="flex flex-wrap items-center gap-2.5">
-            Pedido <span className="tabular-nums">#{pedido.numero}</span>
+            {ehMesa && pedido.mesa ? (
+              <span>
+                Mesa <span className="tabular-nums">{pedido.mesa.numero}</span>
+              </span>
+            ) : (
+              <span>
+                Pedido <span className="tabular-nums">#{pedido.numero}</span>
+              </span>
+            )}
             <Badge tom={st.tom} ponto className="text-xs">
               {st.rotulo}
             </Badge>
+            {editavel && pedido.contaPedidaEm && (
+              <Badge tom="warning" className="text-xs">
+                <Receipt className="size-3" /> Pediu a conta
+              </Badge>
+            )}
           </span>
         }
         descricao={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-medium text-foreground">{pedido.origem}</span>· aberto às {hora(new Date(pedido.criadoEm))}
+            <span className="font-medium text-foreground">
+              {ehMesa ? `Comanda #${pedido.numero}${pedido.mesa?.area ? ` · ${pedido.mesa.area}` : ""}` : pedido.origem}
+            </span>
+            · aberto às {hora(new Date(pedido.criadoEm))}
             {pedido.atendente && <> por {pedido.atendente}</>}
             {editavel && <TempoPedido desde={pedido.criadoEm} agora={agora} />}
           </span>
         }
         acoes={
-          editavel && (
+          pedido.status !== "CANCELADO" && (
             <>
-              {PROXIMO_STATUS[pedido.status] && (
+              {itens.length > 0 && (
+                <Button variante="secondary" onClick={imprimir}>
+                  <Printer /> {editavel ? "Imprimir conta" : "Imprimir"}
+                </Button>
+              )}
+              {editavel && PROXIMO_STATUS[pedido.status] && (
                 <Button onClick={avancar} carregando={avancando} disabled={itens.length === 0}>
                   {PROXIMO_STATUS[pedido.status]} <ArrowRight />
                 </Button>
               )}
-              {podeReceber && pago === 0 && (
+              {editavel && (ehMesa || (podeReceber && pago === 0)) && (
                 <Menu>
                   <MenuTrigger asChild>
                     <Button variante="secondary" tamanho="icon" aria-label="Mais ações">
@@ -224,9 +307,22 @@ export function Comanda({
                     </Button>
                   </MenuTrigger>
                   <MenuContent>
-                    <MenuItem tom="danger" onSelect={cancelar}>
-                      <Ban /> Cancelar pedido
-                    </MenuItem>
+                    {ehMesa && (
+                      <MenuItem onSelect={() => setTransferir(true)}>
+                        <ArrowRightLeft /> Transferir ou juntar mesa
+                      </MenuItem>
+                    )}
+                    {ehMesa && !pedido.contaPedidaEm && itens.length > 0 && (
+                      <MenuItem onSelect={marcarConta}>
+                        <Receipt /> Marcar que pediu a conta
+                      </MenuItem>
+                    )}
+                    {ehMesa && podeReceber && pago === 0 && <MenuSeparator />}
+                    {podeReceber && pago === 0 && (
+                      <MenuItem tom="danger" onSelect={cancelar}>
+                        <Ban /> Cancelar pedido
+                      </MenuItem>
+                    )}
                   </MenuContent>
                 </Menu>
               )}
@@ -255,7 +351,7 @@ export function Comanda({
                   }
                 >
                   <Button asChild variante="secondary">
-                    <Link href="/app/pedidos">Voltar ao quadro</Link>
+                    <Link href={voltar.href}>{ehMesa ? "Voltar às mesas" : "Voltar ao quadro"}</Link>
                   </Button>
                 </EmptyState>
               ) : (
@@ -277,7 +373,39 @@ export function Comanda({
 
         <div className="grid content-start gap-4">
           <Card>
-            <CardHeader titulo="Comanda" descricao={`${itens.reduce((s, i) => s + i.quantidade, 0)} itens`} />
+            <CardHeader
+              titulo="Comanda"
+              descricao={`${itens.reduce((s, i) => s + i.quantidade, 0)} itens`}
+              acao={
+                ehMesa &&
+                editavel && (
+                  <div className="flex items-center gap-0.5 rounded-lg border p-0.5" role="group" aria-label="Pessoas na mesa">
+                    <Users className="mx-1 size-3.5 text-muted-foreground" aria-hidden />
+                    <button
+                      type="button"
+                      onClick={() => mudarPessoas((pessoas ?? 1) - 1)}
+                      disabled={!pessoas || pessoas <= 1}
+                      className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30"
+                      aria-label="Menos uma pessoa"
+                    >
+                      <Minus className="size-3.5" />
+                    </button>
+                    <span className="min-w-6 text-center text-[13px] font-semibold tabular-nums" aria-live="polite">
+                      {pessoas ?? "–"}
+                      <span className="sr-only"> pessoas</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => mudarPessoas((pessoas ?? 0) + 1)}
+                      className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                      aria-label="Mais uma pessoa"
+                    >
+                      <Plus className="size-3.5" />
+                    </button>
+                  </div>
+                )
+              }
+            />
             {itens.length === 0 ? (
               <EmptyState compacto icone={<UtensilsCrossed />} titulo="Comanda vazia" descricao="Toque em um produto ao lado para adicionar." />
             ) : (
@@ -328,9 +456,35 @@ export function Comanda({
                 ))}
               </ul>
             )}
-            <div className="flex items-center justify-between px-5 py-3.5">
-              <span className="text-sm font-medium">Total</span>
-              <span className="text-lg font-semibold tabular-nums">{reais(total)}</span>
+            <div className="grid gap-1 px-5 py-3.5">
+              {mostraTaxa && (
+                <>
+                  <p className="flex items-center justify-between text-[13px] text-muted-foreground">
+                    <span>Subtotal</span>
+                    <span className="tabular-nums">{reais(subtotal)}</span>
+                  </p>
+                  <p className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
+                    <span className="flex items-center gap-2">
+                      Taxa de serviço{taxaPct ? ` (${taxaPct}%)` : ""}
+                      {editavel && (
+                        <button type="button" onClick={alternarTaxa} className="text-xs font-medium text-primary hover:underline">
+                          {taxaPct ? "Retirar" : `Incluir ${taxaPadrao || 10}%`}
+                        </button>
+                      )}
+                    </span>
+                    <span className="tabular-nums">{taxaPct ? reais(taxa) : "–"}</span>
+                  </p>
+                </>
+              )}
+              <p className={cn("flex items-center justify-between", mostraTaxa && "pt-1")}>
+                <span className="text-sm font-medium">Total</span>
+                <span className="text-lg font-semibold tabular-nums">{reais(total)}</span>
+              </p>
+              {pessoas && pessoas >= 2 && total > 0 ? (
+                <p className="text-right text-xs text-muted-foreground tabular-nums">
+                  {reais(Math.ceil(total / pessoas))} por pessoa ({pessoas})
+                </p>
+              ) : null}
             </div>
           </Card>
 
@@ -343,9 +497,20 @@ export function Comanda({
             pagamentos={pedido.pagamentos}
             caixaAberto={caixaAberto}
             podeReceber={podeReceber}
+            divisoes={divisoesConta(pessoas)}
+            pessoas={pessoas}
           />
         </div>
       </div>
+
+      {ehMesa && editavel && (
+        <TransferirMesaDialog
+          aberto={transferir}
+          aoMudar={setTransferir}
+          pedidoId={pedido.id}
+          mesaAtual={pedido.mesa?.numero ?? null}
+        />
+      )}
     </div>
   );
 }
@@ -576,6 +741,8 @@ function PainelPagamento({
   pagamentos,
   caixaAberto,
   podeReceber,
+  divisoes,
+  pessoas,
 }: {
   pedidoId: string;
   editavel: boolean;
@@ -585,6 +752,8 @@ function PainelPagamento({
   pagamentos: PedidoComanda["pagamentos"];
   caixaAberto: boolean;
   podeReceber: boolean;
+  divisoes: number[];
+  pessoas: number | null;
 }) {
   const [forma, setForma] = useState<FormaPagamento>("PIX");
   const [valor, setValor] = useState("");
@@ -666,13 +835,16 @@ function PainelPagamento({
                   htmlFor="valor-pagamento"
                   acao={
                     <span className="flex gap-1">
-                      {[2, 3, 4].map((n) => (
+                      {divisoes.map((n) => (
                         <button
                           key={n}
                           type="button"
                           onClick={() => setValor(centavosParaTexto(Math.ceil(restante / n)))}
-                          className="rounded-md border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
-                          title={`Dividir o restante por ${n}`}
+                          className={cn(
+                            "rounded-md border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground",
+                            n === pessoas && "border-primary/40 text-primary-soft-foreground",
+                          )}
+                          title={n === pessoas ? `Dividir o restante pelas ${n} pessoas da mesa` : `Dividir o restante por ${n}`}
                         >
                           ÷{n}
                         </button>

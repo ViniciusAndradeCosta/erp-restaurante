@@ -3,6 +3,7 @@ import { GESTAO, pode } from "@/lib/papeis";
 import { exigirRestaurante } from "@/lib/tenant";
 import { ListaCardapio } from "@/modules/cardapio/components/lista-cardapio";
 import { dadosCardapio } from "@/modules/cardapio/queries";
+import { temRecurso } from "@/modules/planos/recursos";
 
 export const metadata: Metadata = { title: "Cardápio" };
 
@@ -11,8 +12,9 @@ export default async function Cardapio({
 }: {
   searchParams: Promise<{ produto?: string; aba?: string; filtro?: string }>;
 }) {
-  const { restauranteId, papel } = await exigirRestaurante();
-  const [dados, sp] = await Promise.all([dadosCardapio(restauranteId), searchParams]);
+  const { restauranteId, papel, plano } = await exigirRestaurante();
+  const lucro = temRecurso(plano.recursos, "lucro_prato") && pode(papel, GESTAO);
+  const [dados, sp] = await Promise.all([dadosCardapio(restauranteId, { lucro }), searchParams]);
   return (
     <ListaCardapio
       key={`${sp.produto ?? ""}-${sp.filtro ?? ""}`}

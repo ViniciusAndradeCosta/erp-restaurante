@@ -17,7 +17,7 @@ type DefRecurso = {
 };
 
 const CATALOGO = {
-  operacao: { rotulo: "Pedidos, caixa, cardápio e clientes" },
+  operacao: { rotulo: "Pedidos, comandas por mesa, caixa, cardápio e clientes" },
   estoque: { rotulo: "Estoque com alerta de mínimo" },
   alertas_painel: { rotulo: "Alertas no painel" },
   ficha_tecnica: {
@@ -31,10 +31,29 @@ const CATALOGO = {
     nome: "Financeiro",
     beneficio: "Lance as contas a pagar e a receber, dê baixa em um clique e veja o saldo previsto para os próximos 30 dias.",
   },
-  lucro_prato: { rotulo: "Lucro por prato (CMV e margem)", emBreve: true },
-  alertas_celular: { rotulo: "Alertas no celular e resumo diário por e-mail", emBreve: true },
-  sugestao_preco: { rotulo: "Alerta de margem com sugestão de preço", emBreve: true },
-  whatsapp: { rotulo: "Resumo diário e alertas no WhatsApp", emBreve: true },
+  lucro_prato: {
+    rotulo: "Lucro por prato (CMV e margem)",
+    nome: "Lucro por prato",
+    beneficio:
+      "Com o custo dos insumos e a ficha técnica, veja quanto custa cada prato, o CMV e quanto sobra de lucro em cada venda.",
+  },
+  alertas_celular: {
+    rotulo: "Alertas no celular e resumo diário por e-mail",
+    nome: "Alertas no celular e resumo por e-mail",
+    beneficio:
+      "Receba no celular os avisos de estoque, contas e pedidos atrasados, e o resumo do dia no seu e-mail toda noite.",
+  },
+  sugestao_preco: {
+    rotulo: "Alerta de margem com sugestão de preço",
+    nome: "Sugestão de preço",
+    beneficio:
+      "Quando o custo de um prato sobe e a margem fica abaixo da meta, o sistema avisa e sugere o novo preço, aplicado com um clique.",
+  },
+  whatsapp: {
+    rotulo: "Resumo diário e alertas no WhatsApp",
+    nome: "Resumo e alertas no WhatsApp",
+    beneficio: "O resumo do dia e os alertas importantes chegam direto no WhatsApp do dono e dos gerentes.",
+  },
   suporte_email: { rotulo: "Suporte por e-mail" },
   suporte_chat: { rotulo: "Suporte por chat" },
   suporte_prioritario: { rotulo: "Suporte prioritário" },
@@ -46,7 +65,14 @@ export const RECURSOS: Record<Recurso, DefRecurso> = CATALOGO;
 const ORDEM = Object.keys(CATALOGO) as Recurso[];
 
 /** Recursos que o sistema trava (com convite de upgrade) quando o plano não os inclui. */
-export const BLOQUEAVEIS = ["ficha_tecnica", "financeiro"] as const satisfies readonly Recurso[];
+export const BLOQUEAVEIS = [
+  "ficha_tecnica",
+  "financeiro",
+  "lucro_prato",
+  "alertas_celular",
+  "sugestao_preco",
+  "whatsapp",
+] as const satisfies readonly Recurso[];
 export type RecursoBloqueavel = (typeof BLOQUEAVEIS)[number];
 
 /** Plano do teste grátis e da demonstração: tudo liberado, e o dono escolhe o plano no fim. */

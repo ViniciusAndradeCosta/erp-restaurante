@@ -19,7 +19,7 @@ import { numero } from "@/lib/formato";
 import { cn, contem } from "@/lib/utils";
 import { excluirInsumo, salvarInsumo } from "../actions";
 import type { InsumoListado } from "../queries";
-import { NIVEL_ESTOQUE, UNIDADES, qtd, textoCobertura, type NivelEstoque } from "../regras";
+import { NIVEL_ESTOQUE, UNIDADES, custoParaTexto, custoPorUnidade, qtd, textoCobertura, type NivelEstoque } from "../regras";
 import { MedidorEstoque } from "./medidor-estoque";
 import { MovimentoEstoqueDialog } from "./movimento-dialog";
 
@@ -29,6 +29,8 @@ export function ListaEstoque({ insumos }: { insumos: InsumoListado[] }) {
   const confirmar = useConfirmar();
   // Consumo e cobertura vêm das vendas × ficha técnica: sem a ficha no plano, essas colunas saem.
   const comFicha = useRecurso("ficha_tecnica").liberado;
+  // O custo dos insumos é a base do lucro por prato (recurso do plano).
+  const comCusto = useRecurso("lucro_prato").liberado;
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>(insumos.some((i) => i.nivel !== "ok") ? "alerta" : "todos");
   const [movimento, setMovimento] = useState<{ insumo: InsumoListado; tipo: "ENTRADA" | "AJUSTE" } | null>(null);
@@ -118,6 +120,7 @@ export function ListaEstoque({ insumos }: { insumos: InsumoListado[] }) {
                     <TH className="w-56">Nível</TH>
                     <TH className="text-right">Em estoque</TH>
                     <TH className="text-right">Mínimo</TH>
+                    {comCusto && <TH className="text-right">Custo</TH>}
                     {comFicha && <TH className="text-right">Consumo/dia</TH>}
                     {comFicha && <TH>Cobertura</TH>}
                     <TH className="w-px" />
@@ -149,6 +152,21 @@ export function ListaEstoque({ insumos }: { insumos: InsumoListado[] }) {
                       </TD>
                       <TD className={cn("text-right font-medium tabular-nums", i.quantidade <= 0 && "text-danger")}>{qtd(i.quantidade, i.unidade)}</TD>
                       <TD className="text-right text-muted-foreground tabular-nums">{qtd(i.minimo, i.unidade)}</TD>
+                      {comCusto && (
+                        <TD className="text-right whitespace-nowrap tabular-nums">
+                          {i.custo !== null ? (
+                            custoPorUnidade(i.custo, i.unidade)
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setEdicao(i)}
+                              className="text-xs font-medium text-warning-soft-foreground hover:underline"
+                            >
+                              Definir custo
+                            </button>
+                          )}
+                        </TD>
+                      )}
                       {comFicha && (
                         <TD className="text-right text-muted-foreground tabular-nums">
                           {i.consumoDia ? `${numero(i.consumoDia, i.unidade === "un" ? 1 : 2)} ${i.unidade}` : "—"}
@@ -218,6 +236,7 @@ function InsumoSheet({ insumo, aoFechar }: { insumo: InsumoListado | "novo" | nu
 function FormInsumo({ insumo, fechar }: { insumo: InsumoListado | null; fechar: () => void }) {
   const [unidade, setUnidade] = useState(insumo?.unidade ?? "kg");
   const comFicha = useRecurso("ficha_tecnica").liberado;
+  const comCusto = useRecurso("lucro_prato").liberado;
   const { onSubmit, pendente, erros, limparErro } = useAcao(salvarInsumo, { aoSucesso: fechar });
   return (
     <form onSubmit={onSubmit} className="flex h-full flex-col" noValidate>
@@ -275,6 +294,29 @@ function FormInsumo({ insumo, fechar }: { insumo: InsumoListado | null; fechar: 
             />
           </Campo>
         </div>
+        {comCusto && (
+          <Campo
+            rotulo={`Custo por ${unidade}`}
+            htmlFor="custo"
+            erro={erros.custo}
+            opcional
+            dica="Quanto você paga por 1 unidade de medida. É a base do lucro por prato; as entradas com valor pago atualizam o custo médio."
+          >
+            <Input
+              id="custo"
+              name="custo"
+              inputMode="decimal"
+              autoComplete="off"
+              icone={<span className="text-xs font-medium">R$</span>}
+              defaultValue={insumo?.custo != null ? custoParaTexto(insumo.custo) : ""}
+              placeholder="0,00"
+              className="tabular-nums"
+              sufixo={<span className="mr-2 text-xs text-muted-foreground">/{unidade}</span>}
+              invalido={Boolean(erros.custo)}
+              onChange={() => limparErro("custo")}
+            />
+          </Campo>
+        )}
         {insumo && (
           <p className="text-xs text-muted-foreground">Para mudar a quantidade em estoque, use “Entrada” ou “Ajustar inventário”.</p>
         )}

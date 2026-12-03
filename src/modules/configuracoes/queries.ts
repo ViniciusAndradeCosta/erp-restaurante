@@ -10,6 +10,8 @@ export async function dadosConfiguracoes(restauranteId: string) {
         nome: true,
         cnpj: true,
         telefone: true,
+        taxaServico: true,
+        metaCmv: true,
         demo: true,
         criadoEm: true,
         assinatura: {

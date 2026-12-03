@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { inicioDoDia } from "@/lib/datas";
-import { FLUXO, origem, totalItens, totalPago } from "./regras";
+import { FLUXO, origem, totalPago, totalPedido } from "./regras";
 
 export async function pedidosEmAndamento(restauranteId: string) {
   const pedidos = await db.pedido.findMany({
@@ -20,7 +20,7 @@ export async function pedidosEmAndamento(restauranteId: string) {
     status: p.status,
     origem: origem(p),
     criadoEm: p.criadoEm.toISOString(),
-    total: totalItens(p.itens),
+    total: totalPedido(p),
     pago: totalPago(p.pagamentos),
     itens: p.itens.map((i) => ({ id: i.id, nome: i.produto.nome, quantidade: i.quantidade, observacao: i.observacao })),
   }));
@@ -45,7 +45,7 @@ export async function pedidosEncerradosHoje(restauranteId: string) {
     origem: origem(p),
     criadoEm: p.criadoEm.toISOString(),
     fechadoEm: p.fechadoEm?.toISOString() ?? null,
-    total: totalItens(p.itens),
+    total: totalPedido(p),
     itens: p.itens.reduce((s, i) => s + i.quantidade, 0),
     formas: [...new Set(p.pagamentos.map((x) => x.forma))],
   }));
@@ -58,7 +58,7 @@ export async function detalhePedido(id: string, restauranteId: string) {
   return db.pedido.findFirst({
     where: { id, restauranteId },
     include: {
-      mesa: { select: { numero: true } },
+      mesa: { select: { numero: true, area: true } },
       cliente: { select: { id: true, nome: true, telefone: true, endereco: true } },
       usuario: { select: { nome: true } },
       itens: { include: { produto: { select: { id: true, nome: true } } }, orderBy: { id: "asc" } },

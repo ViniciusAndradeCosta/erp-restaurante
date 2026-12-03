@@ -10,6 +10,8 @@ import {
   Sparkles,
   UsersRound,
   Wallet,
+  BellRing,
+  Coins,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +27,11 @@ import { planoMinimo, type Recurso } from "@/modules/planos/recursos";
 export const dynamic = "force-dynamic";
 
 const RECURSOS: { icone: typeof Package; titulo: string; texto: string; recurso?: Recurso }[] = [
-  { icone: ClipboardList, titulo: "Pedidos e comandas", texto: "Mesa, balcão e delivery num quadro por etapa, com alerta de pedido atrasado." },
+  {
+    icone: ClipboardList,
+    titulo: "Comandas por mesa",
+    texto: "Mapa de mesas, transferir e juntar, taxa de serviço, divisão por pessoa e conta impressa. Balcão e delivery no mesmo quadro.",
+  },
   { icone: Wallet, titulo: "Caixa sem diferença", texto: "Pagamento dividido, troco, sangria e fechamento com o valor esperado na gaveta." },
   {
     icone: Package,
@@ -38,6 +44,18 @@ const RECURSOS: { icone: typeof Package; titulo: string; texto: string; recurso?
     titulo: "Financeiro e fluxo de caixa",
     texto: "Contas a pagar e a receber com projeção de saldo para os próximos 30 dias.",
     recurso: "financeiro",
+  },
+  {
+    icone: Coins,
+    titulo: "Lucro por prato",
+    texto: "Custo, CMV e lucro de cada prato. Quando a margem cai, o sistema sugere o novo preço.",
+    recurso: "lucro_prato",
+  },
+  {
+    icone: BellRing,
+    titulo: "Alertas no celular",
+    texto: "Estoque acabando, pedido atrasado e contas do dia no celular, e o resumo do dia por e-mail ou WhatsApp.",
+    recurso: "alertas_celular",
   },
   { icone: BookOpenText, titulo: "Cardápio vivo", texto: "Preços, categorias e disponibilidade atualizados na hora para toda a equipe." },
   { icone: UsersRound, titulo: "Clientes e equipe", texto: "Histórico de consumo por cliente e acesso por função: dono, caixa, garçom e cozinha." },
@@ -162,8 +180,7 @@ export default async function Inicio() {
             )}
           />
           <p className="mx-auto mt-8 max-w-2xl text-center text-[13px] text-muted-foreground">
-            O teste grátis de 14 dias libera todos os recursos, sem cartão de crédito. No fim, você escolhe o plano. Itens
-            “em breve” estão em desenvolvimento e entram no plano assim que forem lançados.
+            O teste grátis de 14 dias libera todos os recursos, sem cartão de crédito. No fim, você escolhe o plano.
           </p>
           <p className="mt-3 text-center text-xs text-muted-foreground">
             {PROVA_SOCIAL.restaurantes} · avaliação {PROVA_SOCIAL.avaliacao}

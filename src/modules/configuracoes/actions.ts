@@ -9,6 +9,7 @@ import { cnpjValido } from "@/lib/formato";
 import { GESTAO } from "@/lib/papeis";
 import { sucesso, type Resultado } from "@/lib/resultado";
 import { exigirRestaurante } from "@/lib/tenant";
+import { TAXAS_SERVICO } from "@/modules/vendas/regras";
 
 const restauranteSchema = z.object({
   nome: z.string().trim().min(2, "Informe o nome do restaurante"),
@@ -22,6 +23,17 @@ const restauranteSchema = z.object({
     .optional()
     .transform((v) => v?.trim() || null)
     .refine((v) => !v || v.replace(/\D/g, "").length >= 10, "Telefone incompleto (inclua o DDD)"),
+  // Os campos abaixo só vêm no formulário quando fazem sentido (ex.: meta de CMV com o lucro por prato).
+  taxaServico: z.coerce
+    .number()
+    .refine((v) => (TAXAS_SERVICO as readonly number[]).includes(v), "Escolha uma das opções")
+    .optional(),
+  metaCmv: z.coerce
+    .number({ invalid_type_error: "Informe a meta em %" })
+    .int("Use um número inteiro")
+    .min(15, "Use uma meta entre 15% e 70%")
+    .max(70, "Use uma meta entre 15% e 70%")
+    .optional(),
 });
 
 export async function atualizarRestaurante(form: FormData): Promise<Resultado> {

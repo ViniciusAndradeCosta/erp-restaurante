@@ -72,26 +72,33 @@ export function NovoPedidoDialog({ aberto, aoMudar }: { aberto: boolean; aoMudar
           />
 
           {tipo === "MESA" ? (
-            <Campo rotulo="Número da mesa" htmlFor="mesa" erro={erros.mesa}>
-              <Input
-                id="mesa"
-                name="mesa"
-                type="number"
-                min={1}
-                inputMode="numeric"
-                placeholder="Ex.: 7"
-                value={mesa}
-                onChange={(e) => {
-                  setMesa(e.target.value);
-                  limparErro("mesa");
-                }}
-                invalido={Boolean(erros.mesa)}
-                autoFocus
-              />
+            <div className="grid gap-3">
+              <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
+                <Campo rotulo="Número da mesa" htmlFor="mesa" erro={erros.mesa}>
+                  <Input
+                    id="mesa"
+                    name="mesa"
+                    type="number"
+                    min={1}
+                    inputMode="numeric"
+                    placeholder="Ex.: 7"
+                    value={mesa}
+                    onChange={(e) => {
+                      setMesa(e.target.value);
+                      limparErro("mesa");
+                    }}
+                    invalido={Boolean(erros.mesa)}
+                    autoFocus
+                  />
+                </Campo>
+                <Campo rotulo="Pessoas" htmlFor="pessoas">
+                  <Input id="pessoas" name="pessoas" type="number" min={1} max={99} inputMode="numeric" placeholder="–" />
+                </Campo>
+              </div>
               {ocupada && (
                 <div className="flex items-center gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground">
                   <TriangleAlert className="size-3.5 shrink-0" />
-                  <span className="flex-1">Mesa {ocupada.mesa} já tem o pedido #{ocupada.pedidoNumero} em aberto.</span>
+                  <span className="flex-1">Mesa {ocupada.mesa} já tem a comanda #{ocupada.pedidoNumero} aberta.</span>
                   <Link
                     href={`/app/pedidos/${ocupada.pedidoId}`}
                     onClick={() => mudarAberto(false)}
@@ -101,12 +108,42 @@ export function NovoPedidoDialog({ aberto, aoMudar }: { aberto: boolean; aoMudar
                   </Link>
                 </div>
               )}
-              {dados && dados.mesasOcupadas.length > 0 && !ocupada && (
-                <p className="text-xs text-muted-foreground">
-                  Ocupadas: {dados.mesasOcupadas.map((m) => m.mesa).sort((a, b) => a - b).join(", ")}
-                </p>
+              {dados && dados.mesasLivres.length > 0 && !ocupada && (
+                <div className="grid gap-1.5">
+                  <p className="flex items-center justify-between text-xs text-muted-foreground">
+                    Mesas livres
+                    <Link href="/app/mesas" onClick={() => mudarAberto(false)} className="font-medium text-primary hover:underline">
+                      Ver mapa de mesas
+                    </Link>
+                  </p>
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Mesas livres">
+                    {dados.mesasLivres.slice(0, 30).map((n) => {
+                      const ativa = String(n) === mesa.trim();
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          role="radio"
+                          aria-checked={ativa}
+                          onClick={() => {
+                            setMesa(String(n));
+                            limparErro("mesa");
+                          }}
+                          className={cn(
+                            "h-7 min-w-9 rounded-md border px-2 text-xs font-medium tabular-nums transition-colors",
+                            ativa
+                              ? "border-primary bg-primary-soft text-primary-soft-foreground"
+                              : "text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                          )}
+                        >
+                          {n}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
-            </Campo>
+            </div>
           ) : (
             <Campo rotulo="Cliente" htmlFor="cliente" opcional dica="Busque um cliente cadastrado ou digite um nome.">
               <input type="hidden" name="clienteId" value={clienteId} />

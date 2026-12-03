@@ -80,9 +80,16 @@ export function QuadroPedidos({
           </>
         }
         acoes={
-          <Button onClick={() => abrirAcao("pedido")}>
-            <Plus /> Novo pedido <Kbd className="ml-1 border-white/25 bg-white/15 text-primary-foreground">P</Kbd>
-          </Button>
+          <>
+            <Button asChild variante="secondary">
+              <Link href="/app/mesas">
+                <Armchair /> Mapa de mesas
+              </Link>
+            </Button>
+            <Button onClick={() => abrirAcao("pedido")}>
+              <Plus /> Novo pedido <Kbd className="ml-1 border-white/25 bg-white/15 text-primary-foreground">P</Kbd>
+            </Button>
+          </>
         }
       />
 

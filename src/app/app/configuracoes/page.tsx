@@ -3,15 +3,20 @@ import { GESTAO } from "@/lib/papeis";
 import { exigirRestaurante } from "@/lib/tenant";
 import { AbasConfiguracoes } from "@/modules/configuracoes/components/abas-configuracoes";
 import { dadosConfiguracoes } from "@/modules/configuracoes/queries";
+import { dadosNotificacoes } from "@/modules/notificacoes/queries";
 
 export const metadata: Metadata = { title: "Configurações" };
 
-const ABAS = ["restaurante", "equipe", "assinatura", "aparencia"] as const;
+const ABAS = ["restaurante", "equipe", "notificacoes", "assinatura", "aparencia"] as const;
 
 export default async function Configuracoes({ searchParams }: { searchParams: Promise<{ aba?: string }> }) {
   const s = await exigirRestaurante(GESTAO);
-  const [dados, { aba }] = await Promise.all([dadosConfiguracoes(s.restauranteId), searchParams]);
+  const [dados, notificacoes, { aba }] = await Promise.all([
+    dadosConfiguracoes(s.restauranteId),
+    dadosNotificacoes(s.restauranteId, s.usuarioId),
+    searchParams,
+  ]);
   const abaInicial = (ABAS as readonly string[]).includes(aba ?? "") ? (aba as (typeof ABAS)[number]) : "restaurante";
   // eslint-disable-next-line react-hooks/purity -- Server Component: renderiza uma vez por requisição.
-  return <AbasConfiguracoes dados={dados} abaInicial={abaInicial} usuarioId={s.usuarioId} agora={Date.now()} />;
+  return <AbasConfiguracoes dados={dados} notificacoes={notificacoes} abaInicial={abaInicial} usuarioId={s.usuarioId} agora={Date.now()} />;
 }

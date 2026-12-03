@@ -13,18 +13,18 @@ datasource db {
 // ---------- SaaS: assinantes, planos e cobrança ----------
 
 model Plano {
-  id            String       @id @default(cuid())
-  nome          String
-  descricao     String?      // frase curta exibida no site e na aba Assinatura
-  precoCentavos Int
-  limiteUsuarios Int         @default(3)
+  id             String       @id @default(cuid())
+  nome           String
+  descricao      String? // frase curta exibida no site e na aba Assinatura
+  precoCentavos  Int
+  limiteUsuarios Int          @default(3)
   // Códigos dos recursos que o plano libera (catálogo em src/modules/planos/recursos.ts).
   // Sem um código, o recurso fica bloqueado com convite de upgrade.
-  recursos      String[]     @default([])
-  destaque      Boolean      @default(false) // selo "Mais escolhido"
-  ativo         Boolean      @default(true)
-  assinaturas   Assinatura[]
-  criadoEm      DateTime     @default(now())
+  recursos       String[]     @default([])
+  destaque       Boolean      @default(false) // selo "Mais escolhido"
+  ativo          Boolean      @default(true)
+  assinaturas    Assinatura[]
+  criadoEm       DateTime     @default(now())
 }
 
 enum StatusAssinatura {
@@ -35,39 +35,46 @@ enum StatusAssinatura {
 }
 
 model Restaurante {
-  id          String      @id @default(cuid())
-  nome        String
-  cnpj        String?     @unique
-  telefone    String?
+  id                String               @id @default(cuid())
+  nome              String
+  cnpj              String?              @unique
+  telefone          String?
   // Restaurante criado pelo "Modo Demonstração": dados fictícios, apagados após 24h.
-  demo        Boolean     @default(false)
-  criadoEm    DateTime    @default(now())
-  assinatura  Assinatura?
-  usuarios    Usuario[]
-  categorias  Categoria[]
-  produtos    Produto[]
-  mesas       Mesa[]
-  pedidos     Pedido[]
-  caixas      Caixa[]
-  insumos     Insumo[]
-  clientes    Cliente[]
-  lancamentos Lancamento[]
+  demo              Boolean              @default(false)
+  // Taxa de serviço sugerida nas comandas de mesa, em % (0 = não cobra). O cliente pode recusar.
+  taxaServico       Int                  @default(0)
+  // Meta de CMV (custo dos insumos ÷ preço, em %): base do lucro por prato e da sugestão de preço.
+  metaCmv           Int                  @default(35)
+  criadoEm          DateTime             @default(now())
+  assinatura        Assinatura?
+  usuarios          Usuario[]
+  categorias        Categoria[]
+  produtos          Produto[]
+  mesas             Mesa[]
+  pedidos           Pedido[]
+  caixas            Caixa[]
+  insumos           Insumo[]
+  clientes          Cliente[]
+  lancamentos       Lancamento[]
+  configNotificacao ConfigNotificacao?
+  inscricoesPush    InscricaoPush[]
+  notificacoes      NotificacaoEnviada[]
 
   @@index([demo, criadoEm])
 }
 
 model Assinatura {
-  id              String           @id @default(cuid())
-  restauranteId   String           @unique
-  restaurante     Restaurante      @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
-  planoId         String
-  plano           Plano            @relation(fields: [planoId], references: [id])
-  status          StatusAssinatura @default(TRIAL)
-  fimTrial        DateTime?
-  proximoVencimento DateTime?
-  gatewayClienteId    String?      // id do cliente no Asaas/Stripe
+  id                  String           @id @default(cuid())
+  restauranteId       String           @unique
+  restaurante         Restaurante      @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
+  planoId             String
+  plano               Plano            @relation(fields: [planoId], references: [id])
+  status              StatusAssinatura @default(TRIAL)
+  fimTrial            DateTime?
+  proximoVencimento   DateTime?
+  gatewayClienteId    String? // id do cliente no Asaas/Stripe
   gatewayAssinaturaId String?
-  atualizadoEm    DateTime         @updatedAt
+  atualizadoEm        DateTime         @updatedAt
 }
 
 // ---------- Usuários ----------
@@ -82,18 +89,19 @@ enum Papel {
 }
 
 model Usuario {
-  id            String       @id @default(cuid())
-  restauranteId String?
-  restaurante   Restaurante? @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
-  nome          String
-  email         String       @unique
-  senhaHash     String
-  papel         Papel        @default(DONO)
-  ativo         Boolean      @default(true)
-  criadoEm      DateTime     @default(now())
-  pedidos       Pedido[]
-  caixas        Caixa[]
-  tokensSenha   TokenSenha[]
+  id             String          @id @default(cuid())
+  restauranteId  String?
+  restaurante    Restaurante?    @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
+  nome           String
+  email          String          @unique
+  senhaHash      String
+  papel          Papel           @default(DONO)
+  ativo          Boolean         @default(true)
+  criadoEm       DateTime        @default(now())
+  pedidos        Pedido[]
+  caixas         Caixa[]
+  tokensSenha    TokenSenha[]
+  inscricoesPush InscricaoPush[]
 }
 
 // Link de redefinição de senha: guardamos só o hash do token (uso único, expira em 1h).
@@ -123,15 +131,15 @@ model Categoria {
 }
 
 model Produto {
-  id            String      @id @default(cuid())
+  id            String             @id @default(cuid())
   restauranteId String
-  restaurante   Restaurante @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
+  restaurante   Restaurante        @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
   categoriaId   String?
-  categoria     Categoria?  @relation(fields: [categoriaId], references: [id], onDelete: SetNull)
+  categoria     Categoria?         @relation(fields: [categoriaId], references: [id], onDelete: SetNull)
   nome          String
   descricao     String?
   precoCentavos Int
-  ativo         Boolean     @default(true)
+  ativo         Boolean            @default(true)
   fichaTecnica  FichaTecnicaItem[]
   itensPedido   ItemPedido[]
 
@@ -141,13 +149,15 @@ model Produto {
 // ---------- Estoque ----------
 
 model Insumo {
-  id            String      @id @default(cuid())
+  id            String             @id @default(cuid())
   restauranteId String
-  restaurante   Restaurante @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
+  restaurante   Restaurante        @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
   nome          String
-  unidade       String      // kg, g, l, ml, un
-  quantidade    Decimal     @default(0) @db.Decimal(12, 3)
-  estoqueMinimo Decimal     @default(0) @db.Decimal(12, 3)
+  unidade       String // kg, g, l, ml, un
+  quantidade    Decimal            @default(0) @db.Decimal(12, 3)
+  estoqueMinimo Decimal            @default(0) @db.Decimal(12, 3)
+  // Custo de 1 unidade (1 kg, 1 l, 1 un…) em reais: base do custo dos pratos (CMV). Vazio = não informado.
+  custo         Decimal?           @db.Decimal(12, 4)
   fichaTecnica  FichaTecnicaItem[]
 
   @@index([restauranteId])
@@ -174,7 +184,7 @@ model Cliente {
   nome          String
   telefone      String?
   email         String?
-  documento     String?      // CPF ou CNPJ
+  documento     String? // CPF ou CNPJ
   endereco      String?
   observacao    String?
   criadoEm      DateTime     @default(now())
@@ -191,6 +201,9 @@ model Mesa {
   restauranteId String
   restaurante   Restaurante @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
   numero        Int
+  lugares       Int         @default(4)
+  area          String? // Salão, Varanda…: agrupa o mapa de mesas
+  ativa         Boolean     @default(true) // fora do mapa sem perder o histórico de pedidos
   pedidos       Pedido[]
 
   @@unique([restauranteId, numero])
@@ -224,6 +237,9 @@ model Pedido {
   cliente       Cliente?     @relation(fields: [clienteId], references: [id], onDelete: SetNull)
   clienteNome   String?
   observacao    String?
+  pessoas       Int? // pessoas na mesa (divisão da conta)
+  taxaServico   Int          @default(0) // % sobre os itens (taxa de serviço); 0 = sem taxa
+  contaPedidaEm DateTime? // a mesa pediu a conta: aparece como "fechando" no mapa
   usuarioId     String?
   usuario       Usuario?     @relation(fields: [usuarioId], references: [id])
   itens         ItemPedido[]
@@ -238,14 +254,14 @@ model Pedido {
 }
 
 model ItemPedido {
-  id                 String  @id @default(cuid())
-  pedidoId           String
-  pedido             Pedido  @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
-  produtoId          String
-  produto            Produto @relation(fields: [produtoId], references: [id])
-  quantidade         Int
-  precoUnitCentavos  Int     // preço congelado no momento da venda
-  observacao         String?
+  id                String  @id @default(cuid())
+  pedidoId          String
+  pedido            Pedido  @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  produtoId         String
+  produto           Produto @relation(fields: [produtoId], references: [id])
+  quantidade        Int
+  precoUnitCentavos Int // preço congelado no momento da venda
+  observacao        String?
 
   @@index([pedidoId])
   @@index([produtoId])
@@ -254,17 +270,17 @@ model ItemPedido {
 // ---------- Caixa ----------
 
 model Caixa {
-  id                  String      @id @default(cuid())
-  restauranteId       String
-  restaurante         Restaurante @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
-  usuarioId           String
-  usuario             Usuario     @relation(fields: [usuarioId], references: [id])
-  abertoEm            DateTime    @default(now())
-  fechadoEm           DateTime?
+  id                      String           @id @default(cuid())
+  restauranteId           String
+  restaurante             Restaurante      @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
+  usuarioId               String
+  usuario                 Usuario          @relation(fields: [usuarioId], references: [id])
+  abertoEm                DateTime         @default(now())
+  fechadoEm               DateTime?
   valorAberturaCentavos   Int
   valorFechamentoCentavos Int?
-  pagamentos          Pagamento[]
-  movimentos          MovimentoCaixa[]
+  pagamentos              Pagamento[]
+  movimentos              MovimentoCaixa[]
 
   @@index([restauranteId])
 }
@@ -323,15 +339,63 @@ model Lancamento {
   tipo          TipoLancamento
   descricao     String
   categoria     String?
-  contraparte   String?        // fornecedor (a pagar) ou pagador (a receber)
+  contraparte   String? // fornecedor (a pagar) ou pagador (a receber)
   clienteId     String?
   cliente       Cliente?       @relation(fields: [clienteId], references: [id], onDelete: SetNull)
   valorCentavos Int
   vencimento    DateTime       @db.Date // data civil (sem hora)
-  pagoEm        DateTime?      // preenchido na baixa
+  pagoEm        DateTime? // preenchido na baixa
   observacao    String?
   criadoEm      DateTime       @default(now())
 
   @@index([restauranteId, vencimento])
   @@index([restauranteId, pagoEm])
+}
+
+// ---------- Avisos: resumo diário e alertas (e-mail, celular e WhatsApp) ----------
+
+// Preferências de avisos do restaurante. Sem registro, valem os padrões abaixo.
+model ConfigNotificacao {
+  restauranteId String      @id
+  restaurante   Restaurante @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
+  resumoDiario  Boolean     @default(true)
+  horaResumo    Int         @default(23) // hora local; antes do meio-dia o resumo é do dia anterior
+  alertas       Boolean     @default(true)
+  porEmail      Boolean     @default(true)
+  noCelular     Boolean     @default(true)
+  porWhatsapp   Boolean     @default(false)
+  emails        String[]    @default([]) // vazio = e-mail do dono
+  whatsapps     String[]    @default([]) // só dígitos, com DDI e DDD (5511999998888)
+  atualizadoEm  DateTime    @updatedAt
+}
+
+// Aparelho que aceitou receber alertas (Web Push do navegador ou do app instalado).
+model InscricaoPush {
+  id            String      @id @default(cuid())
+  restauranteId String
+  restaurante   Restaurante @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
+  usuarioId     String
+  usuario       Usuario     @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  endpoint      String      @unique
+  p256dh        String
+  auth          String
+  aparelho      String?
+  criadoEm      DateTime    @default(now())
+
+  @@index([restauranteId])
+}
+
+// Registro de cada envio: evita repetir o mesmo resumo ou alerta no mesmo canal.
+model NotificacaoEnviada {
+  id            String      @id @default(cuid())
+  restauranteId String
+  restaurante   Restaurante @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
+  chave         String // ex.: "resumo:2026-12-02", "estoque:<insumo>:2026-12-02"
+  canal         String // EMAIL | CELULAR | WHATSAPP
+  ok            Boolean     @default(true)
+  detalhe       String?
+  enviadoEm     DateTime    @default(now())
+
+  @@unique([restauranteId, chave, canal])
+  @@index([restauranteId, enviadoEm])
 }
