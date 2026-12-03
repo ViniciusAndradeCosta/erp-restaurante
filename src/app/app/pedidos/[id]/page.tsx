@@ -12,10 +12,11 @@ export const metadata: Metadata = { title: "Pedido" };
 export default async function Pedido({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { restauranteId, papel } = await exigirRestaurante();
-  const [pedido, produtos, caixa] = await Promise.all([
+  const [pedido, produtos, caixa, restaurante] = await Promise.all([
     detalhePedido(id, restauranteId),
     produtosParaVenda(restauranteId),
     db.caixa.findFirst({ where: { restauranteId, fechadoEm: null }, select: { id: true } }),
+    db.restaurante.findUnique({ where: { id: restauranteId }, select: { taxaServico: true } }),
   ]);
   if (!pedido) notFound();
 
@@ -25,12 +26,18 @@ export default async function Pedido({ params }: { params: Promise<{ id: string 
       agoraServidor={Date.now()}
       caixaAberto={Boolean(caixa)}
       podeReceber={pode(papel, OPERA_CAIXA)}
+      taxaPadrao={restaurante?.taxaServico ?? 0}
       produtos={produtos}
       pedido={{
         id: pedido.id,
         numero: pedido.numero,
+        tipo: pedido.tipo,
         status: pedido.status,
         origem: origem(pedido),
+        mesa: pedido.mesa,
+        pessoas: pedido.pessoas,
+        taxaServico: pedido.taxaServico,
+        contaPedidaEm: pedido.contaPedidaEm?.toISOString() ?? null,
         criadoEm: pedido.criadoEm.toISOString(),
         fechadoEm: pedido.fechadoEm?.toISOString() ?? null,
         atendente: pedido.usuario?.nome ?? null,

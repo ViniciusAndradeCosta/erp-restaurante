@@ -5,6 +5,7 @@ import type { FormaPagamento, Prisma, StatusPedido, TipoMovimento, TipoPedido } 
 import { ErroNegocio } from "@/lib/acao";
 import { db } from "@/lib/db";
 import { chaveDia, dataCivil, diaDaSemana, inicioDaChave, somarDiasChave } from "@/lib/datas";
+import { planoDoTeste } from "@/modules/planos/queries";
 
 /**
  * Modo Demonstração: cada clique cria um restaurante ISOLADO (multi-tenant)
@@ -18,28 +19,31 @@ const LIMITE_DEMOS_POR_HORA = 300;
 
 // ---------- Catálogo fictício ----------
 
+/** Taxa de serviço das mesas na demonstração (%). */
+const TAXA_SERVICO = 10;
+
 const CATEGORIAS = ["Pratos principais", "Massas", "Pizzas", "Lanches", "Bebidas", "Sobremesas"] as const;
 type NomeCategoria = (typeof CATEGORIAS)[number];
 
-type InsumoDemo = { chave: string; nome: string; unidade: string; coberturaDias: number };
+type InsumoDemo = { chave: string; nome: string; unidade: string; coberturaDias: number; custo?: number };
 const INSUMOS: InsumoDemo[] = [
-  { chave: "mucarela", nome: "Muçarela", unidade: "kg", coberturaDias: 1.3 },
-  { chave: "farinha", nome: "Farinha de trigo", unidade: "kg", coberturaDias: 9 },
-  { chave: "tomate", nome: "Molho de tomate", unidade: "kg", coberturaDias: 6.5 },
-  { chave: "calabresa", nome: "Calabresa", unidade: "kg", coberturaDias: 4.2 },
-  { chave: "file", nome: "Filé mignon", unidade: "kg", coberturaDias: 5.5 },
-  { chave: "picanha", nome: "Picanha", unidade: "kg", coberturaDias: 0.8 },
-  { chave: "frango", nome: "Peito de frango", unidade: "kg", coberturaDias: 7 },
-  { chave: "carne_moida", nome: "Carne moída", unidade: "kg", coberturaDias: 3.8 },
-  { chave: "massa", nome: "Massa seca", unidade: "kg", coberturaDias: 12 },
-  { chave: "arroz", nome: "Arroz arbóreo", unidade: "kg", coberturaDias: 10 },
-  { chave: "cogumelo", nome: "Cogumelos frescos", unidade: "kg", coberturaDias: 2.2 },
-  { chave: "pao", nome: "Pão brioche", unidade: "un", coberturaDias: 5 },
-  { chave: "refri", nome: "Refrigerante lata", unidade: "un", coberturaDias: 8 },
-  { chave: "cerveja", nome: "Cerveja long neck", unidade: "un", coberturaDias: 6 },
+  { chave: "mucarela", nome: "Muçarela", unidade: "kg", coberturaDias: 1.3, custo: 42 },
+  { chave: "farinha", nome: "Farinha de trigo", unidade: "kg", coberturaDias: 9, custo: 5.2 },
+  { chave: "tomate", nome: "Molho de tomate", unidade: "kg", coberturaDias: 6.5, custo: 12 },
+  { chave: "calabresa", nome: "Calabresa", unidade: "kg", coberturaDias: 4.2, custo: 34 },
+  { chave: "file", nome: "Filé mignon", unidade: "kg", coberturaDias: 5.5, custo: 98 },
+  { chave: "picanha", nome: "Picanha", unidade: "kg", coberturaDias: 0.8, custo: 92 },
+  { chave: "frango", nome: "Peito de frango", unidade: "kg", coberturaDias: 7, custo: 24 },
+  { chave: "carne_moida", nome: "Carne moída", unidade: "kg", coberturaDias: 3.8, custo: 42 },
+  { chave: "massa", nome: "Massa seca", unidade: "kg", coberturaDias: 12, custo: 14 },
+  { chave: "arroz", nome: "Arroz arbóreo", unidade: "kg", coberturaDias: 10, custo: 38 },
+  { chave: "cogumelo", nome: "Cogumelos frescos", unidade: "kg", coberturaDias: 2.2, custo: 72 },
+  { chave: "pao", nome: "Pão brioche", unidade: "un", coberturaDias: 5, custo: 2.4 },
+  { chave: "refri", nome: "Refrigerante lata", unidade: "un", coberturaDias: 8, custo: 2.9 },
+  { chave: "cerveja", nome: "Cerveja long neck", unidade: "un", coberturaDias: 6, custo: 4.8 },
   { chave: "limao", nome: "Limão", unidade: "kg", coberturaDias: 5 },
-  { chave: "chocolate", nome: "Chocolate meio amargo", unidade: "kg", coberturaDias: 7 },
-  { chave: "leite_cond", nome: "Leite condensado", unidade: "un", coberturaDias: 0 },
+  { chave: "chocolate", nome: "Chocolate meio amargo", unidade: "kg", coberturaDias: 7, custo: 68 },
+  { chave: "leite_cond", nome: "Leite condensado", unidade: "un", coberturaDias: 0, custo: 7.5 },
 ];
 
 type ProdutoDemo = {
@@ -159,9 +163,8 @@ export async function criarRestauranteDemo() {
   if (recentes >= LIMITE_DEMOS_POR_HORA) {
     throw new ErroNegocio("Muitas demonstrações abertas agora. Tente novamente em alguns minutos.");
   }
-  const plano =
-    (await db.plano.findUnique({ where: { id: "plano-profissional" } })) ??
-    (await db.plano.findFirst({ where: { ativo: true }, orderBy: { precoCentavos: "asc" } }));
+  // Mesmo plano do teste grátis: a demonstração mostra tudo o que o sistema faz.
+  const plano = await planoDoTeste();
   if (!plano) throw new ErroNegocio("Nenhum plano cadastrado. Rode `npm run db:seed` e tente de novo.");
 
   const r = criarAleatorio(Date.now() ^ randomBytes(4).readUInt32LE(0));
@@ -177,7 +180,9 @@ export async function criarRestauranteDemo() {
   const produtos = PRODUTOS.map((p) => ({ ...p, id: randomUUID() }));
   const insumoId = Object.fromEntries(INSUMOS.map((i) => [i.chave, randomUUID()]));
   const clientes = CLIENTES.map((c, i) => ({ ...c, id: randomUUID(), peso: 1 / (i + 1.5), telefone: telefone(r) }));
-  const mesas = Array.from({ length: 12 }, (_, i) => ({ id: randomUUID(), numero: i + 1 }));
+  // 8 mesas no salão e 4 na varanda, com lugares variados (mapa de mesas mais realista)
+  const LUGARES = [4, 4, 2, 4, 6, 4, 2, 4, 4, 4, 2, 6];
+  const mesas = LUGARES.map((lugares, i) => ({ id: randomUUID(), numero: i + 1, lugares, area: i < 8 ? "Salão" : "Varanda" }));
 
   const vendaveis = produtos.filter((p) => p.ativo !== false);
   const principais = vendaveis.filter((p) => !["Bebidas", "Sobremesas"].includes(p.categoria));
@@ -329,16 +334,29 @@ export async function criarRestauranteDemo() {
     status: StatusPedido;
     min: number;
     mesa?: number;
+    pessoas?: number;
+    /** Minutos desde que a mesa pediu a conta. */
+    conta?: number;
     cliente?: number;
     itens: [string, number, string?][];
     pago?: number;
   }[] = [
     { tipo: "DELIVERY", status: "ABERTO", min: 2, cliente: 0, itens: [["burger", 2], ["refri", 2]] },
-    { tipo: "MESA", status: "ABERTO", min: 5, mesa: 7, itens: [["margherita", 1], ["refri", 2], ["agua", 1]] },
+    { tipo: "MESA", status: "ABERTO", min: 5, mesa: 7, pessoas: 2, itens: [["margherita", 1], ["refri", 2], ["agua", 1]] },
     { tipo: "BALCAO", status: "EM_PREPARO", min: 12, cliente: 1, itens: [["bolonhesa", 1, "Sem queijo ralado"], ["suco", 1]] },
-    { tipo: "MESA", status: "EM_PREPARO", min: 38, mesa: 3, itens: [["picanha", 1, "Ao ponto"], ["cerveja", 3], ["caipirinha", 1]] },
-    { tipo: "MESA", status: "PRONTO", min: 21, mesa: 12, itens: [["parmegiana", 2], ["agua", 2]] },
-    { tipo: "MESA", status: "ENTREGUE", min: 55, mesa: 5, itens: [["lasanha", 1], ["risoto", 1], ["cerveja", 2], ["petit", 1]], pago: 6000 },
+    { tipo: "MESA", status: "EM_PREPARO", min: 38, mesa: 3, pessoas: 2, itens: [["picanha", 1, "Ao ponto"], ["cerveja", 3], ["caipirinha", 1]] },
+    { tipo: "MESA", status: "PRONTO", min: 21, mesa: 12, pessoas: 5, itens: [["parmegiana", 2], ["calabresa", 1], ["agua", 2], ["refri", 3]] },
+    {
+      tipo: "MESA",
+      status: "ENTREGUE",
+      min: 55,
+      mesa: 5,
+      pessoas: 4,
+      conta: 4,
+      itens: [["lasanha", 1], ["risoto", 1], ["frango", 1], ["cerveja", 4], ["petit", 2]],
+      pago: 6000,
+    },
+    { tipo: "MESA", status: "ENTREGUE", min: 26, mesa: 10, pessoas: 3, itens: [["smash", 2], ["burger", 1], ["cerveja", 3]] },
   ];
   for (const a of abertos) {
     const pedidoId = randomUUID();
@@ -351,6 +369,9 @@ export async function criarRestauranteDemo() {
       tipo: a.tipo,
       status: a.status,
       mesaId: a.mesa ? mesas[a.mesa - 1].id : null,
+      pessoas: a.pessoas ?? null,
+      taxaServico: a.tipo === "MESA" ? TAXA_SERVICO : 0,
+      contaPedidaEm: a.conta ? new Date(agora.getTime() - a.conta * 6e4) : null,
       clienteId: cliente?.id ?? null,
       clienteNome: cliente?.nome ?? null,
       usuarioId,
@@ -380,6 +401,8 @@ export async function criarRestauranteDemo() {
       quantidade: porDia ? arred(porDia * i.coberturaDias) : 10,
       // mínimo = 3 dias de consumo (o alerta dispara com folga para comprar)
       estoqueMinimo: porDia ? Math.max(arred(porDia * 3), i.unidade === "un" ? 1 : 0.1) : 2,
+      // custo por unidade: com ele o cardápio mostra o lucro por prato (filé, picanha e refrigerante acima da meta)
+      custo: i.custo ?? null,
     };
   });
 
@@ -426,6 +449,7 @@ export async function criarRestauranteDemo() {
           id: restauranteId,
           nome: "Cantina Sabor da Casa",
           demo: true,
+          taxaServico: TAXA_SERVICO,
           assinatura: {
             create: { planoId: plano.id, status: "TRIAL", fimTrial: new Date(Date.now() + 2 * 864e5) },
           },

@@ -18,15 +18,27 @@ import { ChecklistCard } from "@/modules/dashboard/components/checklist-card";
 import { ContasDoDia } from "@/modules/dashboard/components/contas-do-dia";
 import { EstoqueAlerta } from "@/modules/dashboard/components/estoque-alerta";
 import { InsightsCard } from "@/modules/dashboard/components/insights-card";
+import { LucroPratos } from "@/modules/dashboard/components/lucro-pratos";
 import { dadosDashboard } from "@/modules/dashboard/queries";
+import { convitesDeUpgrade } from "@/modules/planos/acesso";
+import { ConviteUpgrade } from "@/modules/planos/components/convite-upgrade";
+import { temRecurso } from "@/modules/planos/recursos";
 import { STATUS_PEDIDO } from "@/modules/vendas/regras";
 
 export const metadata: Metadata = { title: "Painel" };
 
 export default async function Painel() {
   const s = await exigirRestaurante();
-  const d = await dadosDashboard(s.restauranteId);
+  const financeiro = temRecurso(s.plano.recursos, "financeiro");
+  const fichaTecnica = temRecurso(s.plano.recursos, "ficha_tecnica");
   const gestao = pode(s.papel, GESTAO);
+  // Custos e margens são da gestão (dono e gerente).
+  const lucro = gestao && temRecurso(s.plano.recursos, "lucro_prato");
+  const sugestao = gestao && temRecurso(s.plano.recursos, "sugestao_preco");
+  const [d, upgrade] = await Promise.all([
+    dadosDashboard(s.restauranteId, { financeiro, fichaTecnica, lucro, sugestao }),
+    convitesDeUpgrade(s.plano.recursos),
+  ]);
   const { kpis } = d;
   const total30 = d.serie.reduce((t, p) => t + p.valor, 0);
   const primeiroNome = s.nome.split(" ")[0];
@@ -155,8 +167,9 @@ export default async function Painel() {
         <InsightsCard className="xl:col-span-4" insights={d.insights} />
       </div>
 
-      {/* Financeiro */}
-      {gestao && (
+      {/* Financeiro (fora do plano: convite de upgrade no lugar) */}
+      {gestao && !financeiro && <ConviteUpgrade recurso="financeiro" plano={upgrade.financeiro} variante="faixa" className="mb-6" />}
+      {gestao && financeiro && (
         <div className="mb-6 grid gap-4 xl:grid-cols-12">
           <PainelGrafico
             className="xl:col-span-8"
@@ -262,8 +275,10 @@ export default async function Painel() {
             abaixoMinimo={d.estoque.abaixoMinimo}
             emAtencao={d.estoque.emAtencao}
             totalInsumos={d.estoque.totalInsumos}
+            comCobertura={fichaTecnica}
           />
         )}
+        {d.margens && <LucroPratos margens={d.margens} />}
       </div>
     </div>
   );

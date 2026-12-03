@@ -3,6 +3,7 @@ import type { Contadores } from "@/components/layout/nav";
 import { db } from "@/lib/db";
 import { chaveCivil, chaveDia, dataCivil, diaDaSemana, inicioDaChave, somarDiasChave } from "@/lib/datas";
 import { calcularVariacao, chaveData, chaveDiaMes, chaveSemana } from "@/lib/formato";
+import { margensDoCardapio } from "@/modules/cardapio/margens";
 import { consumoDiarioPorInsumo } from "@/modules/estoque/queries";
 import { NIVEL_ESTOQUE, coberturaDias, nivelEstoque } from "@/modules/estoque/regras";
 import { projetarFluxo } from "@/modules/financeiro/regras";
@@ -10,21 +11,27 @@ import { FLUXO, MINUTOS_ATRASO } from "@/modules/vendas/regras";
 import { montarChecklist } from "./checklist";
 import { gerarInsights } from "./insights";
 
-/** Badges do menu lateral (consultas de contagem, baratas). */
-export async function contadoresShell(restauranteId: string): Promise<Contadores> {
+/** Badges do menu lateral (consultas de contagem, baratas). Sem o financeiro no plano, não há contas a contar. */
+export async function contadoresShell(restauranteId: string, plano: { financeiro: boolean }): Promise<Contadores> {
   const hoje = dataCivil(chaveDia());
-  const [pedidosAbertos, estoqueCritico, contasVencidas, caixa] = await Promise.all([
+  const [pedidosAbertos, mesas, estoqueCritico, contasVencidas, caixa] = await Promise.all([
     db.pedido.count({ where: { restauranteId, status: { in: FLUXO } } }),
+    db.pedido.groupBy({ by: ["mesaId"], where: { restauranteId, tipo: "MESA", status: { in: FLUXO }, mesaId: { not: null } } }),
     db.insumo.count({ where: { restauranteId, quantidade: { lte: db.insumo.fields.estoqueMinimo } } }),
-    db.lancamento.count({ where: { restauranteId, tipo: "PAGAR", pagoEm: null, vencimento: { lt: hoje } } }),
+    plano.financeiro
+      ? db.lancamento.count({ where: { restauranteId, tipo: "PAGAR", pagoEm: null, vencimento: { lt: hoje } } })
+      : Promise.resolve(0),
     db.caixa.findFirst({ where: { restauranteId, fechadoEm: null }, select: { id: true } }),
   ]);
-  return { pedidosAbertos, estoqueCritico, contasVencidas, caixaAberto: Boolean(caixa) };
+  return { pedidosAbertos, mesasOcupadas: mesas.length, estoqueCritico, contasVencidas, caixaAberto: Boolean(caixa) };
 }
 
 const somaPor = <T,>(itens: T[], valor: (t: T) => number) => itens.reduce((s, i) => s + valor(i), 0);
 
-export async function dadosDashboard(restauranteId: string) {
+/** Recursos do plano que mudam o painel: sem eles, os alertas e blocos correspondentes saem. */
+type RecursosPainel = { financeiro: boolean; fichaTecnica: boolean; lucro: boolean; sugestao: boolean };
+
+export async function dadosDashboard(restauranteId: string, plano: RecursosPainel) {
   const agora = new Date();
   const hoje = chaveDia(agora);
   const inicioHoje = inicioDaChave(hoje);
@@ -47,7 +54,15 @@ export async function dadosDashboard(restauranteId: string) {
       _sum: { quantidade: true },
       where: { pedido: { restauranteId, status: "PAGO", fechadoEm: { gte: de, lt: a } } },
     });
+  const contasAbertas = () =>
+    db.lancamento.findMany({
+      where: { restauranteId, pagoEm: null, vencimento: { lte: dataCivil(somarDiasChave(hoje, 30)) } },
+      select: { id: true, tipo: true, descricao: true, contraparte: true, categoria: true, valorCentavos: true, vencimento: true },
+      orderBy: [{ vencimento: "asc" }, { valorCentavos: "desc" }],
+    });
 
+  // Lucro por prato: card do painel e alerta de margem (em paralelo com o resto).
+  const margensP = plano.lucro ? margensDoCardapio(restauranteId) : Promise.resolve(null);
   const [
     restaurante,
     pagamentos,
@@ -92,12 +107,9 @@ export async function dadosDashboard(restauranteId: string) {
       where: { restauranteId },
       select: { id: true, nome: true, unidade: true, quantidade: true, estoqueMinimo: true },
     }),
-    consumoDiarioPorInsumo(restauranteId),
-    db.lancamento.findMany({
-      where: { restauranteId, pagoEm: null, vencimento: { lte: dataCivil(somarDiasChave(hoje, 30)) } },
-      select: { id: true, tipo: true, descricao: true, contraparte: true, categoria: true, valorCentavos: true, vencimento: true },
-      orderBy: [{ vencimento: "asc" }, { valorCentavos: "desc" }],
-    }),
+    // Consumo (e a cobertura em dias) vem das vendas × ficha técnica: sem ela no plano, os alertas seguem o estoque mínimo.
+    plano.fichaTecnica ? consumoDiarioPorInsumo(restauranteId) : Promise.resolve(new Map<string, number>()),
+    plano.financeiro ? contasAbertas() : Promise.resolve([] as Awaited<ReturnType<typeof contasAbertas>>),
     db.caixa.findFirst({ where: { restauranteId, fechadoEm: null }, select: { abertoEm: true } }),
     Promise.all([
       db.caixa.count({ where: { restauranteId } }),
@@ -187,7 +199,8 @@ export async function dadosDashboard(restauranteId: string) {
         nome: nome.get(v.produtoId) ?? "",
         unidades: atual,
         variacao: anterior ? (atual - anterior) / anterior : 0,
-        insumos: insumosDoProduto.get(v.produtoId) ?? [],
+        // O alerta "giro alto + estoque baixo" liga produto a insumo pela ficha técnica.
+        insumos: plano.fichaTecnica ? (insumosDoProduto.get(v.produtoId) ?? []) : [],
       };
     })
     .filter((p) => p.unidades >= 10 && p.variacao >= 0.25)
@@ -210,7 +223,13 @@ export async function dadosDashboard(restauranteId: string) {
         nivel: nivelEstoque(quantidade, minimo),
       };
     })
-    .sort((a, b) => NIVEL_ESTOQUE[a.nivel].ordem - NIVEL_ESTOQUE[b.nivel].ordem || (a.cobertura ?? 99) - (b.cobertura ?? 99));
+    .sort(
+      (a, b) =>
+        NIVEL_ESTOQUE[a.nivel].ordem - NIVEL_ESTOQUE[b.nivel].ordem ||
+        (a.cobertura ?? 99) - (b.cobertura ?? 99) ||
+        // Sem cobertura (sem consumo recente ou sem ficha no plano): o mais distante do mínimo primeiro.
+        a.quantidade / (a.minimo || 1) - b.quantidade / (b.minimo || 1),
+    );
   const estoqueAlerta = estoque.filter((i) => i.nivel !== "ok" || (i.cobertura !== null && i.cobertura < 3));
 
   // ---------- Financeiro ----------
@@ -231,6 +250,7 @@ export async function dadosDashboard(restauranteId: string) {
       : null;
   const [caixas, vendasTotais, usuarios] = contagem;
 
+  const margens = await margensP;
   const insights = gerarInsights({
     contasVencidas: { quantidade: vencidas.length, total: somaPor(vencidas, (l) => l.valorCentavos) },
     contasHoje: { quantidade: venceHoje.length, total: somaPor(venceHoje, (l) => l.valorCentavos) },
@@ -245,15 +265,24 @@ export async function dadosDashboard(restauranteId: string) {
     caixaAbertoHa: caixa ? (agora.getTime() - caixa.abertoEm.getTime()) / 36e5 : null,
     ticketSemana: ticket7ant ? calcularVariacao(ticket7, ticket7ant) : null,
     faturamentoMes: calcularVariacao(fatMes, fatMesAnt),
-    produtosSemFicha: produtos.filter((p) => p.ativo && p._count.fichaTecnica === 0).length,
+    produtosSemFicha: plano.fichaTecnica ? produtos.filter((p) => p.ativo && p._count.fichaTecnica === 0).length : 0,
     temInsumos: insumos.length > 0,
     diasTrial,
+    margem: margens
+      ? {
+          meta: margens.meta,
+          acima: margens.acimaDaMeta.map((p) => ({ nome: p.nome, cmv: p.cmv, sugerido: p.sugerido })),
+          sugestao: plano.sugestao,
+        }
+      : null,
   });
 
   const checklist = montarChecklist({
     temDadosEmpresa: Boolean(restaurante?.cnpj || restaurante?.telefone),
     produtos: produtos.length,
+    fichaTecnica: plano.fichaTecnica,
     fichas: fichas.length,
+    insumos: insumos.length,
     caixas,
     vendas: vendasTotais,
     usuarios,
@@ -292,6 +321,7 @@ export async function dadosDashboard(restauranteId: string) {
       totalInsumos: insumos.length,
     },
     insights,
+    margens,
     checklist,
     caixaAberto: Boolean(caixa),
   };

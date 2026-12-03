@@ -11,7 +11,10 @@ export type PassoChecklist = {
 export function montarChecklist(c: {
   temDadosEmpresa: boolean;
   produtos: number;
+  /** O plano inclui a ficha técnica; sem ela, o passo vira "cadastre os insumos". */
+  fichaTecnica: boolean;
   fichas: number;
+  insumos: number;
   caixas: number;
   vendas: number;
   usuarios: number;
@@ -34,14 +37,23 @@ export function montarChecklist(c: {
       href: "/app/cardapio",
       cta: "Adicionar produtos",
     },
-    {
-      id: "ficha",
-      titulo: "Monte uma ficha técnica",
-      descricao: "Cada venda passa a baixar o estoque automaticamente.",
-      feito: c.fichas > 0,
-      href: "/app/estoque",
-      cta: "Cadastrar insumos",
-    },
+    c.fichaTecnica
+      ? {
+          id: "ficha",
+          titulo: "Monte uma ficha técnica",
+          descricao: "Cada venda passa a baixar o estoque automaticamente.",
+          feito: c.fichas > 0,
+          href: "/app/estoque",
+          cta: "Cadastrar insumos",
+        }
+      : {
+          id: "insumos",
+          titulo: "Cadastre seus insumos",
+          descricao: "Defina o estoque mínimo e receba alertas antes de faltar.",
+          feito: c.insumos > 0,
+          href: "/app/estoque",
+          cta: "Cadastrar insumos",
+        },
     {
       id: "caixa",
       titulo: "Abra o caixa",

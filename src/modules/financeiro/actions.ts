@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { reais, tentarCentavos } from "@/lib/formato";
 import { GESTAO } from "@/lib/papeis";
 import { sucesso, type Resultado } from "@/lib/resultado";
-import { exigirRestaurante } from "@/lib/tenant";
+import { exigirRecurso } from "@/modules/planos/acesso";
 
 const opcional = z
   .string()
@@ -40,7 +40,7 @@ function atualizar() {
 
 export async function salvarLancamento(form: FormData): Promise<Resultado<{ id: string }>> {
   return executar(async () => {
-    const { restauranteId } = await exigirRestaurante(GESTAO);
+    const { restauranteId } = await exigirRecurso("financeiro", GESTAO);
     const d = validar(lancamentoSchema, form);
     if (d.clienteId) {
       const cliente = await db.cliente.findFirst({ where: { id: d.clienteId, restauranteId }, select: { nome: true } });
@@ -105,7 +105,7 @@ async function lancamentoDoRestaurante(form: FormData, restauranteId: string) {
 /** Baixa (pagamento ou recebimento) com a data de hoje. */
 export async function baixarLancamento(form: FormData): Promise<Resultado> {
   return executar(async () => {
-    const { restauranteId } = await exigirRestaurante(GESTAO);
+    const { restauranteId } = await exigirRecurso("financeiro", GESTAO);
     const l = await lancamentoDoRestaurante(form, restauranteId);
     if (!l.pagoEm) await db.lancamento.update({ where: { id: l.id }, data: { pagoEm: new Date() } });
     atualizar();
@@ -115,7 +115,7 @@ export async function baixarLancamento(form: FormData): Promise<Resultado> {
 
 export async function estornarLancamento(form: FormData): Promise<Resultado> {
   return executar(async () => {
-    const { restauranteId } = await exigirRestaurante(GESTAO);
+    const { restauranteId } = await exigirRecurso("financeiro", GESTAO);
     const l = await lancamentoDoRestaurante(form, restauranteId);
     await db.lancamento.update({ where: { id: l.id }, data: { pagoEm: null } });
     atualizar();
@@ -125,7 +125,7 @@ export async function estornarLancamento(form: FormData): Promise<Resultado> {
 
 export async function excluirLancamento(form: FormData): Promise<Resultado> {
   return executar(async () => {
-    const { restauranteId } = await exigirRestaurante(GESTAO);
+    const { restauranteId } = await exigirRecurso("financeiro", GESTAO);
     const l = await lancamentoDoRestaurante(form, restauranteId);
     await db.lancamento.delete({ where: { id: l.id } });
     atualizar();
@@ -135,7 +135,7 @@ export async function excluirLancamento(form: FormData): Promise<Resultado> {
 
 /** Opções do formulário de lançamento (carregadas sob demanda pelo cadastro rápido). */
 export async function opcoesLancamento() {
-  const { restauranteId } = await exigirRestaurante(GESTAO);
+  const { restauranteId } = await exigirRecurso("financeiro", GESTAO);
   const clientes = await db.cliente.findMany({
     where: { restauranteId },
     select: { id: true, nome: true },

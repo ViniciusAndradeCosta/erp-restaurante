@@ -46,6 +46,7 @@ export async function listarInsumos(restauranteId: string) {
       unidade: i.unidade,
       quantidade,
       minimo,
+      custo: i.custo === null ? null : Number(i.custo),
       consumoDia,
       cobertura: coberturaDias(quantidade, consumoDia),
       nivel: nivelEstoque(quantidade, minimo),

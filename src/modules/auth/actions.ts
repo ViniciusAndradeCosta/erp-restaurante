@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { enviarEmail } from "@/lib/email";
 import { falha, sucesso, type Resultado } from "@/lib/resultado";
 import { criarSessao, encerrarSessao } from "@/lib/session";
+import { planoDoTeste } from "@/modules/planos/queries";
 import { criarRestauranteDemo, limparDemosAntigas } from "./demo";
 import { cadastroSchema, loginSchema, recuperarSchema, redefinirSchema } from "./schemas";
 
@@ -41,7 +42,8 @@ export async function cadastrar(form: FormData): Promise<Resultado> {
     if (await db.usuario.findUnique({ where: { email } })) {
       return falha("Já existe uma conta com este e-mail", { email: "Este e-mail já está em uso. Que tal entrar?" });
     }
-    const plano = await db.plano.findFirst({ where: { ativo: true }, orderBy: { precoCentavos: "asc" } });
+    // O teste começa no plano mais completo: o dono experimenta tudo e escolhe o plano no fim.
+    const plano = await planoDoTeste();
     if (!plano) return falha("Nenhum plano disponível. Fale com o suporte.");
 
     const usuario = await db.$transaction(async (tx) => {

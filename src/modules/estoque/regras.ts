@@ -44,3 +44,15 @@ export function fraseCobertura(dias: number | null): string {
 export const UNIDADES = ["kg", "g", "l", "ml", "un"] as const;
 
 export const qtd = (n: number, unidade: string) => `${numero(n, unidade === "un" ? 0 : 3)} ${unidade}`;
+
+const fCusto = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 4 });
+
+/** "R$ 38,90/kg" (até 4 casas para custos pequenos, como R$ 0,0389/g). */
+export const custoPorUnidade = (custo: number, unidade: string) => `${fCusto.format(custo)}/${unidade}`;
+
+/** Custo no formato do campo: "38,90" ou "0,0389". */
+export const custoParaTexto = (custo: number) => custo.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+
+/** Valor do estoque em centavos (insumos com custo cadastrado). */
+export const valorEmEstoque = (insumos: { quantidade: number; custo: number | null }[]) =>
+  Math.round(insumos.reduce((s, i) => s + Math.max(0, i.quantidade) * (i.custo ?? 0), 0) * 100);

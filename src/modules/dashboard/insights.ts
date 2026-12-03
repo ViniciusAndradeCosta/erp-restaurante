@@ -1,5 +1,6 @@
 import type { Tom } from "@/components/ui/estilos";
 import { percentual, reais } from "@/lib/formato";
+import { pctCmv } from "@/modules/cardapio/lucro";
 import { fraseCobertura, qtd } from "@/modules/estoque/regras";
 
 export type Insight = {
@@ -34,6 +35,8 @@ type Entrada = {
   produtosSemFicha: number;
   temInsumos: boolean;
   diasTrial: number | null;
+  /** Lucro por prato no plano: pratos com CMV acima da meta (do pior para o melhor). */
+  margem: { meta: number; acima: { nome: string; cmv: number; sugerido: number | null }[]; sugestao: boolean } | null;
 };
 
 const ORDEM: Record<Insight["tom"], number> = { danger: 0, warning: 1, success: 2, info: 3 };
@@ -84,7 +87,9 @@ export function gerarInsights(e: Entrada): Insight[] {
       descricao:
         i.nivel === "esgotado"
           ? "Produtos que usam este insumo podem faltar. Registre a entrada assim que chegar."
-          : `Restam ${qtd(i.quantidade, i.unidade)} no ritmo atual de vendas.`,
+          : i.cobertura === null
+            ? `Restam ${qtd(i.quantidade, i.unidade)}. Registre a entrada assim que a compra chegar.`
+            : `Restam ${qtd(i.quantidade, i.unidade)} no ritmo atual de vendas.`,
       acao: { rotulo: "Registrar entrada", href: "/app/estoque" },
     });
   } else if (restantes.length > 1) {
@@ -120,6 +125,25 @@ export function gerarInsights(e: Entrada): Insight[] {
       titulo: `${e.pedidosAtrasados.quantidade} ${plural(e.pedidosAtrasados.quantidade, "pedido aguardando", "pedidos aguardando")} há mais de 30 min`,
       descricao: `O mais antigo está há ${e.pedidosAtrasados.maisAntigo} min sem sair. Verifique a cozinha.`,
       acao: { rotulo: "Ver pedidos", href: "/app/pedidos" },
+    });
+  }
+
+  if (e.margem && e.margem.acima.length) {
+    const { meta, acima, sugestao } = e.margem;
+    const pior = acima[0];
+    lista.push({
+      id: "margem-baixa",
+      tom: "warning",
+      icone: "cardapio",
+      titulo:
+        acima.length === 1
+          ? `${pior.nome}: CMV de ${pctCmv(pior.cmv)}`
+          : `${acima.length} pratos com CMV acima da meta`,
+      descricao:
+        sugestao && pior.sugerido
+          ? `Meta de ${meta}%. ${acima.length === 1 ? "Preço sugerido" : `${pior.nome} está com ${pctCmv(pior.cmv)}; preço sugerido`}: ${reais(pior.sugerido)}. Aplique com um clique.`
+          : `Meta de ${meta}%. ${acima.length === 1 ? "Revise" : `O pior é ${pior.nome}, com ${pctCmv(pior.cmv)}. Revise`} o preço ou a ficha técnica.`,
+      acao: { rotulo: sugestao ? "Ver preços sugeridos" : "Revisar margens", href: "/app/cardapio?filtro=margem-baixa" },
     });
   }
 

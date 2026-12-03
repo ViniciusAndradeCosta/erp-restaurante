@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { Papel } from "@prisma/client";
-import { ChevronsUpDown, Crown, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings, Sun } from "lucide-react";
+import { ChevronsUpDown, Crown, Lock, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { LogoMarca } from "@/components/brand/logo";
 import { Contador } from "@/components/ui/badge";
@@ -11,11 +11,15 @@ import { Avatar, Kbd, Progresso } from "@/components/ui/feedback";
 import { Dica, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { ROTULO_PAPEL } from "@/lib/papeis";
 import { cn } from "@/lib/utils";
-import { itemAtivo, navPermitida, type Contadores } from "./nav";
+import type { RecursoBloqueavel } from "@/modules/planos/recursos";
+import { itemAtivo, itemBloqueado, navPermitida, type Contadores } from "./nav";
 
 export type DadosShell = {
   usuario: { nome: string; papel: Papel };
   restaurante: { nome: string; plano: string; demo: boolean };
+  /** Recursos liberados pelo plano e, para os bloqueados, o plano que os libera. */
+  recursos: string[];
+  upgrade: Partial<Record<RecursoBloqueavel, string>>;
   trial: { diasRestantes: number; totalDias: number } | null;
   contadores: Contadores;
 };
@@ -89,11 +93,14 @@ export function Sidebar({
             <ul className="grid gap-0.5">
               {g.itens.map((item) => {
                 const ativo = itemAtivo(item.href, pathname);
-                const cont = item.contador?.(dados.contadores);
+                const bloqueado = itemBloqueado(item, dados.recursos);
+                const cont = bloqueado ? null : item.contador?.(dados.contadores);
                 const Icone = item.icone;
+                const planoUpgrade = item.recurso && dados.upgrade[item.recurso];
+                const dica = bloqueado ? `${item.rotulo}: disponível ${planoUpgrade ? `no plano ${planoUpgrade}` : "em outro plano"}` : item.rotulo;
                 return (
                   <li key={item.href}>
-                    <Dica texto={item.rotulo} lado="right" desativada={!r}>
+                    <Dica texto={dica} lado="right" desativada={!r && !bloqueado}>
                       <Link
                         href={item.href}
                         onClick={aoNavegar}
@@ -112,6 +119,7 @@ export function Sidebar({
                         )}
                         <Icone className={cn("size-4 shrink-0", ativo && "text-primary")} />
                         {!r && <span className="flex-1 truncate">{item.rotulo}</span>}
+                        {!r && bloqueado && <Lock className="size-3.5 shrink-0 text-muted-foreground/70" aria-label="Fora do seu plano" />}
                         {!r && cont && <Contador valor={cont.valor} tom={cont.tom} />}
                         {r && cont && (
                           <span

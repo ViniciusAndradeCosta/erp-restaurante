@@ -37,6 +37,7 @@ export function AppShell({
   const [busca, setBusca] = useState(false);
   const [acao, setAcao] = useState<AcaoRapida | null>(null);
   const papel = dados.usuario.papel;
+  const lancamentos = pode(papel, GESTAO) && dados.recursos.includes("financeiro");
 
   const alternarSidebar = useCallback(() => {
     setRecolhida((r) => {
@@ -67,23 +68,25 @@ export function AppShell({
       } else if (tecla === "p") {
         e.preventDefault();
         setAcao("pedido");
-      } else if (tecla === "l" && pode(papel, GESTAO)) {
+      } else if (tecla === "l" && lancamentos) {
         e.preventDefault();
         setAcao("lancamento");
       }
     }
     window.addEventListener("keydown", aoTeclar);
     return () => window.removeEventListener("keydown", aoTeclar);
-  }, [alternarSidebar, papel]);
+  }, [alternarSidebar, lancamentos]);
 
   const shell = useMemo(
     () => ({
       papel,
       demo: dados.restaurante.demo,
+      recursos: dados.recursos,
+      upgrade: dados.upgrade,
       abrirBusca: () => setBusca(true),
       abrirAcao: (a: AcaoRapida) => setAcao(a),
     }),
-    [papel, dados.restaurante.demo],
+    [papel, dados.restaurante.demo, dados.recursos, dados.upgrade],
   );
   const fecharAcao = (v: boolean) => !v && setAcao(null);
 
@@ -126,7 +129,7 @@ export function AppShell({
 
       <CommandPalette aberto={busca} aoMudar={setBusca} />
       <NovoPedidoDialog aberto={acao === "pedido"} aoMudar={fecharAcao} />
-      <LancamentoSheet aberto={acao === "lancamento"} aoMudar={fecharAcao} />
+      {lancamentos && <LancamentoSheet aberto={acao === "lancamento"} aoMudar={fecharAcao} />}
       <ProdutoSheet aberto={acao === "produto"} aoMudar={fecharAcao} />
       <ClienteSheet aberto={acao === "cliente"} aoMudar={fecharAcao} />
       <MovimentoEstoqueDialog aberto={acao === "estoque"} aoMudar={fecharAcao} />

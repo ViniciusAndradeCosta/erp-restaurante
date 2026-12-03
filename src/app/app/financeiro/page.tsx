@@ -12,13 +12,25 @@ import { GESTAO } from "@/lib/papeis";
 import { exigirRestaurante } from "@/lib/tenant";
 import { PainelFinanceiro } from "@/modules/financeiro/components/painel-financeiro";
 import { fluxoProjetado, listarLancamentos } from "@/modules/financeiro/queries";
+import { convitesDeUpgrade } from "@/modules/planos/acesso";
+import { ConviteUpgrade } from "@/modules/planos/components/convite-upgrade";
+import { temRecurso } from "@/modules/planos/recursos";
 
 export const metadata: Metadata = { title: "Financeiro" };
 
 const FILTROS = ["abertos", "vencidos", "hoje", "semana", "pagos", "todos"] as const;
 
 export default async function Financeiro({ searchParams }: { searchParams: Promise<{ tipo?: string; filtro?: string }> }) {
-  const { restauranteId } = await exigirRestaurante(GESTAO);
+  const { restauranteId, plano } = await exigirRestaurante(GESTAO);
+  if (!temRecurso(plano.recursos, "financeiro")) {
+    const upgrade = await convitesDeUpgrade(plano.recursos);
+    return (
+      <div className="animate-enter">
+        <PageHeader titulo="Financeiro" descricao="Contas a pagar e a receber, com fluxo de caixa projetado." />
+        <ConviteUpgrade recurso="financeiro" plano={upgrade.financeiro} />
+      </div>
+    );
+  }
   const sp = await searchParams;
   const [lancamentos, fluxo] = await Promise.all([listarLancamentos(restauranteId), fluxoProjetado(restauranteId)]);
   const hoje = chaveDia();
