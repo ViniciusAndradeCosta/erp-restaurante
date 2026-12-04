@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import type { FormaPagamento, TipoPedido } from "@prisma/client";
+import type { FormaPagamento, StatusPedido, TipoPedido } from "@prisma/client";
 import { ErroNegocio, executar } from "@/lib/acao";
 import { db } from "@/lib/db";
 import { reais, tentarCentavos } from "@/lib/formato";
@@ -201,6 +201,25 @@ export async function avancarStatus(form: FormData): Promise<Resultado> {
     await db.pedido.update({ where: { id: pedido.id }, data: { status: proximo, statusEm: new Date() } });
     atualizar(pedido.id);
     return sucesso(`Pedido #${pedido.numero}: ${STATUS_PEDIDO[proximo].rotulo.toLowerCase()}`);
+  });
+}
+
+/**
+ * Move o pedido para qualquer etapa do fluxo (arrastar no quadro, voltar etapa).
+ * Pago e cancelado continuam com caminhos próprios (receber pagamento / cancelar).
+ */
+export async function moverStatus(form: FormData): Promise<Resultado> {
+  return executar(async () => {
+    const { restauranteId } = await exigirRestaurante();
+    const destino = String(form.get("status")) as StatusPedido;
+    if (!FLUXO.includes(destino)) throw new ErroNegocio("Etapa inválida");
+    const pedido = await pedidoDoRestaurante(String(form.get("pedidoId")), restauranteId);
+    if (!FLUXO.includes(pedido.status)) throw new ErroNegocio("Este pedido já foi encerrado");
+    if (pedido.status === destino) return sucesso();
+    if (pedido.itens.length === 0) throw new ErroNegocio("Adicione itens antes de mudar a etapa do pedido");
+    await db.pedido.update({ where: { id: pedido.id }, data: { status: destino, statusEm: new Date() } });
+    atualizar(pedido.id);
+    return sucesso(`Pedido #${pedido.numero}: ${STATUS_PEDIDO[destino].rotulo.toLowerCase()}`);
   });
 }
 

@@ -23,7 +23,7 @@ export function TempoPedido({ desde, agora, className }: { desde: string; agora:
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums",
+        "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap tabular-nums",
         tom === "danger" && "bg-danger-soft text-danger-soft-foreground",
         tom === "warning" && "bg-warning-soft text-warning-soft-foreground",
         tom === "neutral" && "text-muted-foreground",

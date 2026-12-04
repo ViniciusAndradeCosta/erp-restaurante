@@ -3,9 +3,10 @@
 import { useMemo, useOptimistic, useState, useTransition } from "react";
 import Link from "next/link";
 import type { StatusPedido, TipoPedido } from "@prisma/client";
-import { ArrowRight, Armchair, Bell, Bike, ClipboardList, Columns3, List, Plus, Search, Store, Volume2, VolumeX } from "lucide-react";
+import { Armchair, Bell, Bike, ClipboardList, Columns3, List, Plus, Search, Store, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import { useShell } from "@/components/layout/shell-context";
+import { useConfirmar } from "@/components/providers/providers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Segmentado } from "@/components/ui/controles";
@@ -13,21 +14,16 @@ import { EmptyState, Kbd } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/kpi";
 import { TBody, TD, TH, THead, TR, Tabela } from "@/components/ui/tabela";
-import { tomSolido } from "@/components/ui/estilos";
 import { formData } from "@/hooks/use-acao";
 import { hora, reais } from "@/lib/formato";
 import { cn, contem } from "@/lib/utils";
-import { avancarStatus } from "../actions";
+import { OPERA_CAIXA, pode } from "@/lib/papeis";
+import { cancelarPedido, moverStatus } from "../actions";
 import type { PedidoEncerrado, PedidoQuadro } from "../queries";
-import { FLUXO, PROXIMO_STATUS, ROTULO_FORMA, STATUS_PEDIDO, proximoStatus } from "../regras";
+import { PROXIMO_STATUS, ROTULO_FORMA, STATUS_PEDIDO, proximoStatus } from "../regras";
+import { Kanban, type AcoesPedido } from "./kanban";
 import { definirSom, desbloquearAudio, tocarAlerta, useSom } from "../som";
 import { TempoPedido, useAgora } from "./tempo";
-
-const ICONE_TIPO: Record<TipoPedido, React.ReactNode> = {
-  MESA: <Armchair className="size-3.5" />,
-  BALCAO: <Store className="size-3.5" />,
-  DELIVERY: <Bike className="size-3.5" />,
-};
 
 type FiltroTipo = "TODOS" | TipoPedido;
 
@@ -40,15 +36,19 @@ export function QuadroPedidos({
   encerrados: PedidoEncerrado[];
   agoraServidor: number;
 }) {
-  const { abrirAcao } = useShell();
+  const { abrirAcao, papel } = useShell();
   const agora = useAgora(agoraServidor);
   const [aba, setAba] = useState<"andamento" | "encerrados">("andamento");
   const [visao, setVisao] = useState<"quadro" | "lista">("quadro");
   const [tipo, setTipo] = useState<FiltroTipo>("TODOS");
   const [busca, setBusca] = useState("");
   const [, iniciar] = useTransition();
-  const [pedidos, avancarOtimista] = useOptimistic(emAndamento, (atual, id: string) =>
-    atual.map((p) => (p.id === id ? { ...p, status: proximoStatus(p.status) ?? p.status } : p)),
+  const confirmar = useConfirmar();
+  // Mudança de etapa aparece na hora; se o servidor recusar, o quadro volta sozinho ao estado real.
+  const [pedidos, aplicar] = useOptimistic(emAndamento, (atual, m: { id: string; status: StatusPedido }) =>
+    m.status === "CANCELADO"
+      ? atual.filter((p) => p.id !== m.id)
+      : atual.map((p) => (p.id === m.id ? { ...p, status: m.status, statusEm: new Date().toISOString() } : p)),
   );
 
   const filtrar = <T extends { numero: number; origem: string; tipo: TipoPedido }>(lista: T[]) =>
@@ -60,14 +60,40 @@ export function QuadroPedidos({
   const emAberto = pedidos.reduce((s, p) => s + p.total - p.pago, 0);
   const vendidoHoje = encerrados.filter((p) => p.status === "PAGO").reduce((s, p) => s + p.total, 0);
 
-  function avancar(p: PedidoQuadro) {
+  function mover(p: PedidoQuadro, destino: StatusPedido, desfazendo = false) {
+    const origem = p.status;
     iniciar(async () => {
-      avancarOtimista(p.id);
-      const r = await avancarStatus(formData({ pedidoId: p.id }));
+      aplicar({ id: p.id, status: destino });
+      const r = await moverStatus(formData({ pedidoId: p.id, status: destino }));
+      if (!r.ok) toast.error(r.erro);
+      else if (desfazendo) toast(r.mensagem);
+      else toast.success(r.mensagem, { duration: 8000, action: { label: "Desfazer", onClick: () => mover({ ...p, status: destino }, origem, true) } });
+    });
+  }
+
+  async function cancelar(p: PedidoQuadro) {
+    if (p.pago > 0) return toast.error("Pedidos com pagamento registrado não podem ser cancelados");
+    const ok = await confirmar({
+      titulo: `Cancelar o pedido #${p.numero}?`,
+      descricao: `${p.origem} · ${reais(p.total)}. O pedido sai do quadro e vai para os encerrados de hoje.`,
+      confirmar: "Cancelar pedido",
+      cancelar: "Manter pedido",
+      perigo: true,
+    });
+    if (!ok) return;
+    iniciar(async () => {
+      aplicar({ id: p.id, status: "CANCELADO" });
+      const r = await cancelarPedido(formData({ pedidoId: p.id }));
       if (r.ok) toast.success(r.mensagem);
       else toast.error(r.erro);
     });
   }
+
+  const acoes: AcoesPedido = { mover, cancelar, podeCancelar: pode(papel, OPERA_CAIXA) };
+  const avancar = (p: PedidoQuadro) => {
+    const proximo = proximoStatus(p.status);
+    if (proximo) mover(p, proximo);
+  };
 
   return (
     <div className="animate-enter">
@@ -151,33 +177,7 @@ export function QuadroPedidos({
             </EmptyState>
           </div>
         ) : visao === "quadro" ? (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {FLUXO.map((status) => {
-              const coluna = visiveis.filter((p) => p.status === status);
-              return (
-                <section key={status} className="flex min-h-40 flex-col rounded-xl border bg-muted/40 p-2" aria-label={STATUS_PEDIDO[status].rotulo}>
-                  <header className="flex items-center gap-2 px-2 pt-1 pb-2.5">
-                    <span className={cn("size-2 rounded-full", tomSolido[STATUS_PEDIDO[status].tom])} />
-                    <h2 className="text-[13px] font-semibold">{STATUS_PEDIDO[status].rotulo}</h2>
-                    <span className="text-xs text-muted-foreground tabular-nums">{coluna.length}</span>
-                    <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                      {reais(coluna.reduce((s, p) => s + p.total, 0))}
-                    </span>
-                  </header>
-                  <div className="grid gap-2">
-                    {coluna.map((p) => (
-                      <CartaoPedido key={p.id} pedido={p} agora={agora} aoAvancar={() => avancar(p)} />
-                    ))}
-                    {coluna.length === 0 && (
-                      <p className="rounded-lg border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">
-                        Nada nesta etapa
-                      </p>
-                    )}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
+          <Kanban pedidos={visiveis} agora={agora} acoes={acoes} />
         ) : (
           <ListaAndamento pedidos={visiveis} agora={agora} aoAvancar={avancar} />
         )
@@ -219,68 +219,6 @@ function ControleSom() {
         <Bell />
       </Button>
     </div>
-  );
-}
-
-function CartaoPedido({ pedido: p, agora, aoAvancar }: { pedido: PedidoQuadro; agora: number; aoAvancar: () => void }) {
-  const qtdItens = p.itens.reduce((s, i) => s + i.quantidade, 0);
-  // Pedido do cardápio digital ainda não aceito: chama atenção até alguém mandar para a cozinha.
-  const aguardando = p.online && p.status === "ABERTO";
-  return (
-    <article
-      className={cn(
-        "group relative rounded-lg border bg-card p-3 shadow-xs transition-[box-shadow,border-color,transform] hover:-translate-y-px hover:border-input hover:shadow-md",
-        aguardando && "animate-chegou border-primary/50 ring-1 ring-primary/25",
-      )}
-    >
-      <Link href={`/app/pedidos/${p.id}`} className="absolute inset-0 z-0 rounded-lg" aria-label={`Abrir pedido ${p.numero}`} />
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="flex items-center gap-1.5 text-[13px] font-semibold">
-            <span className="tabular-nums">#{p.numero}</span>
-            <span className="text-muted-foreground">{ICONE_TIPO[p.tipo]}</span>
-            <span className="truncate font-medium">{p.origem}</span>
-          </p>
-          {p.entrega && (
-            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-              {p.online && <Badge tom="primary" ponto={aguardando}>{aguardando ? "Novo · online" : "Online"}</Badge>}
-              {p.entrega.bairro && <span className="truncate">{p.entrega.bairro}</span>}
-              {p.entrega.forma && (
-                <span>
-                  · {ROTULO_FORMA[p.entrega.forma]}
-                  {p.entrega.trocoPara ? ` (troco p/ ${reais(p.entrega.trocoPara)})` : ""}
-                </span>
-              )}
-            </p>
-          )}
-        </div>
-        <TempoPedido desde={p.criadoEm} agora={agora} />
-      </div>
-      <ul className="mt-2 grid gap-0.5 text-xs text-muted-foreground">
-        {p.itens.slice(0, 3).map((i) => (
-          <li key={i.id} className="truncate">
-            <span className="font-medium text-foreground tabular-nums">{i.quantidade}×</span> {i.nome}
-            {i.observacao && <span className="text-warning-soft-foreground"> · {i.observacao}</span>}
-          </li>
-        ))}
-        {p.itens.length > 3 && <li>+{p.itens.length - 3} itens</li>}
-        {p.itens.length === 0 && <li className="italic">Sem itens ainda</li>}
-      </ul>
-      <div className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5">
-        <div className="min-w-0">
-          <p className="text-[13px] font-semibold tabular-nums">{reais(p.total)}</p>
-          <p className="text-[11px] text-muted-foreground tabular-nums">
-            {p.pago > 0 ? `${reais(p.pago)} pago` : `${qtdItens} ${qtdItens === 1 ? "item" : "itens"}`}
-          </p>
-        </div>
-        {PROXIMO_STATUS[p.status] && p.itens.length > 0 && (
-          <Button tamanho="xs" variante="secondary" className="relative z-10" onClick={aoAvancar}>
-            {PROXIMO_STATUS[p.status]}
-            <ArrowRight className="size-3" />
-          </Button>
-        )}
-      </div>
-    </article>
   );
 }
 
