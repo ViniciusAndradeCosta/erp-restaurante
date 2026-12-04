@@ -30,12 +30,14 @@ Fora do plano, o módulo continua visível com cadeado e mostra um convite de up
 - **Painel executivo:** faturamento do mês e do dia com variação, ticket médio, pedidos em andamento, faturamento diário (30 dias), fluxo de caixa projetado, contas do dia com baixa em 1 clique, estoque crítico, mais vendidos e ações rápidas.
 - **Insights proativos:** contas vencidas/vencendo, "giro alto + estoque baixo", insumos abaixo do mínimo, pedidos atrasados, queda de ticket, produtos em alta, caixa esquecido aberto.
 - **Checklist de primeiros passos**, derivado dos próprios dados.
-- **Pedidos:** quadro por etapa (kanban) ou lista, filtros por origem, busca, tempo de espera com alerta de atraso, comanda com seleção rápida de produtos, observações, pagamento dividido (÷2, ÷3, ÷4), troco e "Desfazer".
+- **Cardápio digital e delivery** (todos os planos): página pública `/menu/[slug]` com categorias, busca, "mais pedido", esgotados, sacola que sobrevive a recarregar a página e checkout enxuto (nome, WhatsApp, bairro, endereço, pagamento e troco). Preços, disponibilidade e taxa sempre vêm do servidor; o envio é idempotente (clique duplo não duplica) e há limite de pedidos por telefone. Configure em Configurações › Cardápio digital: endereço do link, pedido mínimo, tempo de preparo e bairros com taxa e tempo de entrega.
+- **Pedidos:** quadro por etapa (kanban) com **arrastar e soltar** (mouse, toque e teclado), mudança otimista com "Desfazer" e volta automática em caso de erro, faixa para cancelar com confirmação e atalhos no cartão (aceitar, voltar etapa, mover, copiar endereço/telefone, imprimir). O quadro se atualiza sozinho a cada 5 s, sem piscar e sem perder filtros, e avisa pedido online novo com **som** (Som/Mudo e teste), notificação e contador no título da aba. Métricas no topo (aguardando aceite, atrasados, tempo médio, fechado hoje), **meta de tempo por etapa** (SLA) e pausa dos pedidos online em 1 clique. Também: lista, filtros por origem, busca, comanda com seleção rápida de produtos, observações, pagamento dividido (÷2, ÷3, ÷4), troco e "Desfazer".
+- **Impressão em 80 mm:** conta do cliente (`/impressao/conta/[id]`), via da cozinha sem preços (`/impressao/cozinha/[id]`) e via do entregador com valor a cobrar e troco a levar (`/impressao/entrega/[id]`).
 - **Mesas:** mapa por área (livres, ocupadas, pediram a conta), abrir comanda em 1 toque, pessoas por mesa, taxa de serviço opcional, transferir ou juntar mesas, divisão por pessoa e conta impressa em 80 mm (`/impressao/conta/[id]`). Mesas são criadas em lote e editadas em "Gerenciar mesas".
 - **Caixa:** abertura, sangria/suprimento, recebido por forma de pagamento, fechamento com diferença (sobra/falta) e histórico conferido.
 
 **Gestão**
-- **Cardápio:** produtos em gaveta lateral, categorias, ativar/desativar, vendas em 30 dias e **ficha técnica** editável.
+- **Cardápio:** produtos em gaveta lateral, categorias, ativar/desativar, **esgotado hoje** em 1 clique (o caixa também pode; some do pedido online), vendas em 30 dias e **ficha técnica** editável.
 - **Lucro por prato:** com o custo dos insumos (informado no cadastro ou calculado pelo custo médio das entradas), cada prato mostra custo, CMV e lucro por unidade; o painel mostra o lucro dos últimos 30 dias. Pratos acima da meta de CMV (Configurações › Restaurante) ganham preço sugerido, arredondado no ",90".
 - **Estoque:** insumos, entrada e ajuste de inventário, cobertura em dias pelo consumo real e alertas de mínimo.
 - **Clientes:** cadastro, segmentos (recorrentes, novos, inativos), pedidos e total gasto por cliente.
@@ -64,13 +66,14 @@ src/
   lib/                 db, sessão, tenant, datas no fuso, formatação, e-mail
 ```
 
-Domínios: `auth`, `dashboard`, `vendas`, `mesas`, `financeiro`, `cardapio`, `estoque`, `clientes`, `configuracoes`, `notificacoes`, `planos`, `admin` e `busca`.
+Domínios: `auth`, `dashboard`, `vendas`, `delivery`, `mesas`, `financeiro`, `cardapio`, `estoque`, `clientes`, `configuracoes`, `notificacoes`, `planos`, `admin` e `busca`.
 
 **Regras importantes**
 - Multi-tenant: use sempre o `restauranteId` devolvido por `exigirRestaurante()`.
 - Planos: cada plano guarda em `Plano.recursos` os códigos que libera (catálogo em `src/modules/planos/recursos.ts`, que ainda aceita o selo `emBreve` para recursos futuros). Telas consultam `temRecurso(s.plano.recursos, …)` e mostram `ConviteUpgrade`; Server Actions de recurso pago usam `exigirRecurso()`.
 - Datas são calculadas no fuso `America/Sao_Paulo` (configurável em `NEXT_PUBLIC_FUSO_HORARIO`), então "hoje" não muda às 21h num servidor em UTC.
-- O tema fica em `src/app/globals.css`: tokens semânticos claro/escuro, com índigo como cor primária.
+- O tema fica em `src/app/globals.css`: tokens semânticos claro/escuro, com índigo como cor primária. As animações (`--animate-*`) respeitam `prefers-reduced-motion`.
+- Tempo real do quadro: `GET /api/pedidos/pulso` devolve só uma assinatura do que está em andamento; o painel (`PulsoPedidos`, no shell) consulta a cada 5 s e chama `router.refresh()` quando ela muda. Para trocar por SSE/WebSocket no futuro, basta substituir esse componente.
 
 ## Rodando localmente
 
@@ -112,11 +115,11 @@ No iPhone, os alertas no celular funcionam com o Comanda adicionado à Tela de I
 
 ## Stack
 
-Next.js 16 (App Router, Server Actions) · React 19 · TypeScript · Tailwind CSS 4 · Prisma · PostgreSQL · Radix UI · cmdk · Sonner · next-themes · Lucide.
+Next.js 16 (App Router, Server Actions) · React 19 · TypeScript · Tailwind CSS 4 · Prisma · PostgreSQL · Radix UI · cmdk · Sonner · next-themes · Lucide · dnd-kit (arrastar e soltar acessível no quadro de pedidos).
 
 ## Próximos passos
 
 1. Cobrança recorrente automática (Asaas: Pix, boleto e cartão) com webhook atualizando a assinatura.
-2. Tela da cozinha (KDS) e impressão de pedidos na cozinha.
+2. Tela da cozinha (KDS) e QR Code do cardápio digital para as mesas.
 3. Histórico de movimentações de estoque e relatórios por período.
 4. Emissão de NFC-e (Focus NFe ou PlugNotas) e integração com iFood.
