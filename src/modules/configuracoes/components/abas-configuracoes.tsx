@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Armchair, Bell, Building2, Crown, Keyboard, Lock, Mail, Palette, Percent, Phone, UserPlus, UsersRound } from "lucide-react";
+import { Armchair, Bell, Bike, Building2, Crown, Keyboard, Lock, Mail, Palette, Percent, Phone, UserPlus, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { useRecurso } from "@/components/layout/shell-context";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +19,8 @@ import { formData, useAcao } from "@/hooks/use-acao";
 import { data, formatarCnpj, formatarTelefone, reais } from "@/lib/formato";
 import { ROTULO_PAPEL } from "@/lib/papeis";
 import { cn } from "@/lib/utils";
+import { AbaDelivery } from "@/modules/delivery/components/aba-delivery";
+import type { DadosDelivery } from "@/modules/delivery/queries";
 import { AbaNotificacoes } from "@/modules/notificacoes/components/aba-notificacoes";
 import type { DadosNotificacoes } from "@/modules/notificacoes/queries";
 import { CartoesPlanos } from "@/modules/planos/components/cartoes-planos";
@@ -27,10 +29,11 @@ import { TAXAS_SERVICO } from "@/modules/vendas/regras";
 import { adicionarMembro, alternarMembro, atualizarRestaurante } from "../actions";
 import type { DadosConfiguracoes } from "../queries";
 
-type Aba = "restaurante" | "equipe" | "notificacoes" | "assinatura" | "aparencia";
+type Aba = "restaurante" | "delivery" | "equipe" | "notificacoes" | "assinatura" | "aparencia";
 
 const ABAS: { id: Aba; rotulo: string; icone: React.ReactNode }[] = [
   { id: "restaurante", rotulo: "Restaurante", icone: <Building2 /> },
+  { id: "delivery", rotulo: "Cardápio digital", icone: <Bike /> },
   { id: "equipe", rotulo: "Equipe", icone: <UsersRound /> },
   { id: "notificacoes", rotulo: "Notificações", icone: <Bell /> },
   { id: "assinatura", rotulo: "Assinatura", icone: <Crown /> },
@@ -47,12 +50,14 @@ const STATUS: Record<string, { rotulo: string; tom: "success" | "info" | "danger
 export function AbasConfiguracoes({
   dados,
   notificacoes,
+  delivery,
   abaInicial,
   usuarioId,
   agora,
 }: {
   dados: DadosConfiguracoes;
   notificacoes: DadosNotificacoes;
+  delivery: DadosDelivery;
   abaInicial: Aba;
   usuarioId: string;
   agora: number;
@@ -91,6 +96,7 @@ export function AbasConfiguracoes({
         </nav>
         <div className="min-w-0 animate-enter" key={aba}>
           {aba === "restaurante" && <AbaRestaurante dados={dados} />}
+          {aba === "delivery" && <AbaDelivery dados={delivery} />}
           {aba === "equipe" && <AbaEquipe dados={dados} usuarioId={usuarioId} />}
           {aba === "notificacoes" && <AbaNotificacoes dados={notificacoes} />}
           {aba === "assinatura" && <AbaAssinatura dados={dados} agora={agora} />}

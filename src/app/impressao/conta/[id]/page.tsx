@@ -21,7 +21,7 @@ export default async function ImpressaoConta({ params }: { params: Promise<{ id:
 
   const subtotal = totalItens(pedido.itens);
   const taxa = valorTaxa(subtotal, pedido.taxaServico);
-  const total = subtotal + taxa;
+  const total = subtotal + taxa + pedido.taxaEntrega;
   const pago = totalPago(pedido.pagamentos);
   const restante = Math.max(0, total - pago);
   const pessoas = pedido.pessoas && pedido.pessoas >= 2 ? pedido.pessoas : null;
@@ -66,6 +66,7 @@ export default async function ImpressaoConta({ params }: { params: Promise<{ id:
         <Divisor />
         <Linha rotulo="Subtotal" valor={reais(subtotal)} />
         {pedido.taxaServico > 0 && <Linha rotulo={`Serviço ${pedido.taxaServico}% (opcional)`} valor={reais(taxa)} />}
+        {pedido.taxaEntrega > 0 && <Linha rotulo="Taxa de entrega" valor={reais(pedido.taxaEntrega)} />}
         <Linha rotulo="TOTAL" valor={reais(total)} forte />
         {pago > 0 && (
           <>

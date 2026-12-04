@@ -276,6 +276,7 @@ export async function criarRestauranteDemo() {
         usuarioId,
         criadoEm,
         fechadoEm,
+        statusEm: fechadoEm,
       });
       if (!cancelado) {
         const antes = pagamentos.length;
@@ -325,7 +326,7 @@ export async function criarRestauranteDemo() {
     const tipo = sortearTipo();
     const total = montarItens(pedidoId, tipo, true);
     const fechadoEm = new Date(Math.min(agora.getTime() - 6e4, criadoEm.getTime() + r.inteiro(15, 50) * 6e4));
-    pedidos.push({ id: pedidoId, restauranteId, numero: 0, tipo, status: "PAGO", ...sortearOrigem(tipo), usuarioId, criadoEm, fechadoEm });
+    pedidos.push({ id: pedidoId, restauranteId, numero: 0, tipo, status: "PAGO", ...sortearOrigem(tipo), usuarioId, criadoEm, fechadoEm, statusEm: fechadoEm });
     registrarPagamento(pedidoId, caixaHoje, total, fechadoEm);
   }
   const porChave = Object.fromEntries(produtos.map((p) => [p.chave, p]));
@@ -376,6 +377,8 @@ export async function criarRestauranteDemo() {
       clienteNome: cliente?.nome ?? null,
       usuarioId,
       criadoEm,
+      // Há quanto tempo está na etapa atual: parte do tempo total (alguns passam da meta, para o quadro mostrar o SLA).
+      statusEm: a.status === "ABERTO" ? criadoEm : new Date(agora.getTime() - Math.round(a.min * 0.6) * 6e4),
     });
     for (const [chave, q, obs] of a.itens) {
       itens.push({ id: randomUUID(), pedidoId, produtoId: porChave[chave].id, quantidade: q, precoUnitCentavos: porChave[chave].preco, observacao: obs ?? null });
@@ -450,6 +453,19 @@ export async function criarRestauranteDemo() {
           nome: "Cantina Sabor da Casa",
           demo: true,
           taxaServico: TAXA_SERVICO,
+          // Cardápio digital já publicado: o visitante abre o link e faz um pedido de teste.
+          slug: `demo-${sufixo}`,
+          deliveryAtivo: true,
+          pedidoMinimo: 2000,
+          tempoPreparo: 25,
+          bairrosEntrega: {
+            create: [
+              { nome: "Centro", taxaCentavos: 500, tempoMin: 15 },
+              { nome: "Jardim América", taxaCentavos: 700, tempoMin: 20 },
+              { nome: "Vila Nova", taxaCentavos: 900, tempoMin: 25 },
+              { nome: "Bela Vista", taxaCentavos: 0, tempoMin: 15 },
+            ],
+          },
           assinatura: {
             create: { planoId: plano.id, status: "TRIAL", fimTrial: new Date(Date.now() + 2 * 864e5) },
           },

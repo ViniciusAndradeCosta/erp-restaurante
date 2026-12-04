@@ -45,6 +45,11 @@ model Restaurante {
   taxaServico       Int                  @default(0)
   // Meta de CMV (custo dos insumos ÷ preço, em %): base do lucro por prato e da sugestão de preço.
   metaCmv           Int                  @default(35)
+  // Cardápio digital (/menu/[slug]): endereço público e pedidos de delivery pela internet.
+  slug              String?              @unique
+  deliveryAtivo     Boolean              @default(false)
+  pedidoMinimo      Int                  @default(0) // centavos; 0 = sem mínimo
+  tempoPreparo      Int                  @default(30) // minutos, somado ao tempo do bairro
   criadoEm          DateTime             @default(now())
   assinatura        Assinatura?
   usuarios          Usuario[]
@@ -57,6 +62,7 @@ model Restaurante {
   clientes          Cliente[]
   lancamentos       Lancamento[]
   configNotificacao ConfigNotificacao?
+  bairrosEntrega    BairroEntrega[]
   inscricoesPush    InscricaoPush[]
   notificacoes      NotificacaoEnviada[]
 
@@ -140,6 +146,8 @@ model Produto {
   descricao     String?
   precoCentavos Int
   ativo         Boolean            @default(true)
+  // Pausado no dia (acabou): continua no cardápio digital como "esgotado", sem poder pedir.
+  esgotado      Boolean            @default(false)
   fichaTecnica  FichaTecnicaItem[]
   itensPedido   ItemPedido[]
 
@@ -225,32 +233,62 @@ enum StatusPedido {
 }
 
 model Pedido {
-  id            String       @id @default(cuid())
+  id            String          @id @default(cuid())
   restauranteId String
-  restaurante   Restaurante  @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
+  restaurante   Restaurante     @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
   numero        Int
-  tipo          TipoPedido   @default(BALCAO)
-  status        StatusPedido @default(ABERTO)
+  tipo          TipoPedido      @default(BALCAO)
+  status        StatusPedido    @default(ABERTO)
   mesaId        String?
-  mesa          Mesa?        @relation(fields: [mesaId], references: [id])
+  mesa          Mesa?           @relation(fields: [mesaId], references: [id])
   clienteId     String?
-  cliente       Cliente?     @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+  cliente       Cliente?        @relation(fields: [clienteId], references: [id], onDelete: SetNull)
   clienteNome   String?
   observacao    String?
   pessoas       Int? // pessoas na mesa (divisão da conta)
-  taxaServico   Int          @default(0) // % sobre os itens (taxa de serviço); 0 = sem taxa
+  taxaServico   Int             @default(0) // % sobre os itens (taxa de serviço); 0 = sem taxa
   contaPedidaEm DateTime? // a mesa pediu a conta: aparece como "fechando" no mapa
+  // Delivery: dados de entrega e de pagamento escolhidos pelo cliente (pedido online ou ao telefone).
+  origem        OrigemPedido    @default(SISTEMA)
+  telefone      String?
+  endereco      String?
+  bairro        String?
+  taxaEntrega   Int             @default(0) // centavos, somada ao total
+  formaPrevista FormaPagamento?
+  trocoPara     Int? // centavos: "troco para R$ 100"
+  chaveOnline   String?         @unique // enviada pelo cardápio digital: o mesmo carrinho nunca vira dois pedidos
+  statusEm      DateTime        @default(now()) // quando entrou na etapa atual (tempo por etapa)
+  atualizadoEm  DateTime        @default(now()) @updatedAt
   usuarioId     String?
-  usuario       Usuario?     @relation(fields: [usuarioId], references: [id])
+  usuario       Usuario?        @relation(fields: [usuarioId], references: [id])
   itens         ItemPedido[]
   pagamentos    Pagamento[]
-  criadoEm      DateTime     @default(now())
+  criadoEm      DateTime        @default(now())
   fechadoEm     DateTime?
 
   @@unique([restauranteId, numero])
   @@index([restauranteId, status])
   @@index([restauranteId, criadoEm])
+  @@index([restauranteId, atualizadoEm])
   @@index([clienteId])
+}
+
+enum OrigemPedido {
+  SISTEMA
+  ONLINE
+}
+
+// Bairro atendido pelo delivery do cardápio digital, com taxa e tempo de entrega.
+model BairroEntrega {
+  id            String      @id @default(cuid())
+  restauranteId String
+  restaurante   Restaurante @relation(fields: [restauranteId], references: [id], onDelete: Cascade)
+  nome          String
+  taxaCentavos  Int
+  tempoMin      Int         @default(30)
+  ativo         Boolean     @default(true)
+
+  @@unique([restauranteId, nome])
 }
 
 model ItemPedido {

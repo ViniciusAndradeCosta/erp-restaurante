@@ -38,6 +38,23 @@ export const ROTULO_FORMA = Object.fromEntries(FORMAS) as Record<FormaPagamento,
 /** Minutos a partir dos quais um pedido em andamento é considerado atrasado. */
 export const MINUTOS_ATRASO = 30;
 
+/**
+ * Tempo esperado (min) em cada etapa; passou disso, o cartão fica vermelho no quadro.
+ * Mesa em "Aberto" é a comanda sendo montada e em "Entregue" é a refeição na mesa: sem meta.
+ */
+export function metaEtapa(tipo: TipoPedido, status: StatusPedido): number | null {
+  if (status === "EM_PREPARO") return 20;
+  if (status === "PRONTO") return tipo === "MESA" ? 5 : 10;
+  if (status === "ABERTO" && tipo !== "MESA") return 5;
+  return null;
+}
+
+/** Situação do pedido frente à meta da etapa (null = etapa sem meta). */
+export function situacaoEtapa(minutos: number, meta: number | null): "ok" | "alerta" | "atrasado" | null {
+  if (meta === null) return null;
+  return minutos >= meta ? "atrasado" : minutos >= meta * 0.7 ? "alerta" : "ok";
+}
+
 export function origem(p: { tipo: string; mesa?: { numero: number } | null; clienteNome?: string | null }) {
   if (p.tipo === "MESA") return `Mesa ${p.mesa?.numero ?? "?"}`;
   const base = p.tipo === "DELIVERY" ? "Delivery" : "Balcão";
@@ -54,10 +71,14 @@ export const TAXAS_SERVICO = [0, 5, 8, 10, 12, 13, 15] as const;
 /** Taxa de serviço sobre os itens, arredondada ao centavo. */
 export const valorTaxa = (subtotal: number, pct: number) => Math.round((subtotal * pct) / 100);
 
-/** Total a receber: itens + taxa de serviço (quando a comanda tem). */
-export function totalPedido(p: { itens: { quantidade: number; precoUnitCentavos: number }[]; taxaServico: number }) {
+/** Total a receber: itens + taxa de serviço (quando a comanda tem) + taxa de entrega (delivery). */
+export function totalPedido(p: {
+  itens: { quantidade: number; precoUnitCentavos: number }[];
+  taxaServico: number;
+  taxaEntrega?: number;
+}) {
   const subtotal = totalItens(p.itens);
-  return subtotal + valorTaxa(subtotal, p.taxaServico);
+  return subtotal + valorTaxa(subtotal, p.taxaServico) + (p.taxaEntrega ?? 0);
 }
 
 export function totalPago(pagamentos: { valorCentavos: number }[]) {

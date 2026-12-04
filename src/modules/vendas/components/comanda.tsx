@@ -9,6 +9,8 @@ import {
   ArrowRightLeft,
   Banknote,
   Ban,
+  Bike,
+  ChefHat,
   Check,
   CircleCheckBig,
   CreditCard,
@@ -40,7 +42,7 @@ import { Input, InputDinheiro } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/kpi";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { DURACAO_DESFAZER, formData } from "@/hooks/use-acao";
-import { centavosParaTexto, hora, reais, tentarCentavos } from "@/lib/formato";
+import { centavosParaTexto, formatarTelefone, hora, reais, tentarCentavos } from "@/lib/formato";
 import { cn, contem } from "@/lib/utils";
 import { TransferirMesaDialog } from "@/modules/mesas/components/transferir-mesa-dialog";
 import {
@@ -81,6 +83,17 @@ export type PedidoComanda = {
   fechadoEm: string | null;
   atendente: string | null;
   cliente: { id: string; nome: string; telefone: string | null; endereco: string | null } | null;
+  /** Delivery: dados de entrega (pedido online ou ao telefone). */
+  entrega: {
+    online: boolean;
+    telefone: string | null;
+    endereco: string | null;
+    bairro: string | null;
+    taxa: number;
+    forma: FormaPagamento | null;
+    trocoPara: number | null;
+    observacao: string | null;
+  } | null;
   itens: ItemComanda[];
   pagamentos: { id: string; forma: FormaPagamento; valor: number; criadoEm: string }[];
 };
@@ -145,7 +158,8 @@ export function Comanda({
   const editavel = !encerrado(pedido.status);
   const subtotal = itens.reduce((s, i) => s + i.quantidade * i.precoUnit, 0);
   const taxa = valorTaxa(subtotal, taxaPct);
-  const total = subtotal + taxa;
+  const taxaEntrega = pedido.entrega?.taxa ?? 0;
+  const total = subtotal + taxa + taxaEntrega;
   const mostraTaxa = ehMesa || pedido.taxaServico > 0;
   const pago = pedido.pagamentos.reduce((s, p) => s + p.valor, 0);
   const restante = Math.max(0, total - pago);
@@ -299,7 +313,7 @@ export function Comanda({
                   {PROXIMO_STATUS[pedido.status]} <ArrowRight />
                 </Button>
               )}
-              {editavel && (ehMesa || (podeReceber && pago === 0)) && (
+              {editavel && (itens.length > 0 || ehMesa || (podeReceber && pago === 0)) && (
                 <Menu>
                   <MenuTrigger asChild>
                     <Button variante="secondary" tamanho="icon" aria-label="Mais ações">
@@ -307,6 +321,19 @@ export function Comanda({
                     </Button>
                   </MenuTrigger>
                   <MenuContent>
+                    {itens.length > 0 && (
+                      <>
+                        <MenuItem onSelect={() => window.open(`/impressao/cozinha/${pedido.id}`, "_blank", "noopener")}>
+                          <ChefHat /> Imprimir via da cozinha
+                        </MenuItem>
+                        {pedido.entrega && (
+                          <MenuItem onSelect={() => window.open(`/impressao/entrega/${pedido.id}`, "_blank", "noopener")}>
+                            <Bike /> Imprimir via do entregador
+                          </MenuItem>
+                        )}
+                        {(ehMesa || (podeReceber && pago === 0)) && <MenuSeparator />}
+                      </>
+                    )}
                     {ehMesa && (
                       <MenuItem onSelect={() => setTransferir(true)}>
                         <ArrowRightLeft /> Transferir ou juntar mesa
@@ -359,7 +386,8 @@ export function Comanda({
               )}
             </Card>
           )}
-          {pedido.cliente && (
+          {pedido.entrega && <CartaoEntrega entrega={pedido.entrega} nome={pedido.cliente?.nome ?? null} />}
+          {pedido.cliente && !pedido.entrega && (
             <Card className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 p-4 text-[13px]">
               <span className="font-medium">{pedido.cliente.nome}</span>
               {pedido.cliente.telefone && <span className="text-muted-foreground tabular-nums">{pedido.cliente.telefone}</span>}
@@ -476,7 +504,21 @@ export function Comanda({
                   </p>
                 </>
               )}
-              <p className={cn("flex items-center justify-between", mostraTaxa && "pt-1")}>
+              {taxaEntrega > 0 && (
+                <>
+                  {!mostraTaxa && (
+                    <p className="flex items-center justify-between text-[13px] text-muted-foreground">
+                      <span>Subtotal</span>
+                      <span className="tabular-nums">{reais(subtotal)}</span>
+                    </p>
+                  )}
+                  <p className="flex items-center justify-between text-[13px] text-muted-foreground">
+                    <span>Taxa de entrega</span>
+                    <span className="tabular-nums">{reais(taxaEntrega)}</span>
+                  </p>
+                </>
+              )}
+              <p className={cn("flex items-center justify-between", (mostraTaxa || taxaEntrega > 0) && "pt-1")}>
                 <span className="text-sm font-medium">Total</span>
                 <span className="text-lg font-semibold tabular-nums">{reais(total)}</span>
               </p>
@@ -887,3 +929,44 @@ function Valor({ rotulo, valor, destaque }: { rotulo: string; valor: string; des
     </div>
   );
 }
+
+/** Endereço, contato e pagamento combinado do delivery, com atalhos de copiar e chamar no WhatsApp. */
+function CartaoEntrega({ entrega: e, nome }: { entrega: NonNullable<PedidoComanda["entrega"]>; nome: string | null }) {
+  const endereco = [e.endereco, e.bairro].filter(Boolean).join(" · ");
+  const tel = e.telefone?.replace(/\D/g, "") ?? "";
+  const copiar = (t: string, msg: string) => void navigator.clipboard.writeText(t).then(() => toast.success(msg));
+  return (
+    <Card className="mt-4 grid gap-2 p-4 text-[13px]">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold">{nome ?? "Cliente"}</span>
+        {e.online && <Badge tom="primary">Pedido online</Badge>}
+        {e.forma && (
+          <Badge tom="neutral">
+            {ROTULO_FORMA[e.forma]} na entrega{e.trocoPara ? ` · troco p/ ${reais(e.trocoPara)}` : ""}
+          </Badge>
+        )}
+      </div>
+      {endereco && (
+        <p className="flex items-start justify-between gap-2">
+          <span>{endereco}</span>
+          <button type="button" className="shrink-0 text-xs font-medium text-primary hover:underline" onClick={() => copiar(endereco, "Endereço copiado")}>
+            Copiar
+          </button>
+        </p>
+      )}
+      {tel && (
+        <p className="flex flex-wrap items-center gap-3 text-muted-foreground">
+          <span className="tabular-nums">{formatarTelefone(tel)}</span>
+          <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => copiar(tel, "Telefone copiado")}>
+            Copiar
+          </button>
+          <a href={`https://wa.me/55${tel}`} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-primary hover:underline">
+            WhatsApp
+          </a>
+        </p>
+      )}
+      {e.observacao && <p className="rounded-md bg-warning-soft px-2.5 py-1.5 text-warning-soft-foreground">Obs.: {e.observacao}</p>}
+    </Card>
+  );
+}
+

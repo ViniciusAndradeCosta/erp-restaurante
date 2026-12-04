@@ -2,9 +2,9 @@
 
 import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpenText, FlaskConical, Lock, Plus, Search, Sparkles, Tags, TrendingDown, TriangleAlert } from "lucide-react";
+import { BookOpenText, CircleSlash, FlaskConical, Lock, Plus, Search, Sparkles, Tags, TrendingDown, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
-import { useRecurso } from "@/components/layout/shell-context";
+import { useRecurso, useShell } from "@/components/layout/shell-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/controles";
@@ -16,15 +16,16 @@ import { Dica } from "@/components/ui/menu";
 import { TBody, TD, TH, THead, TR, Tabela } from "@/components/ui/tabela";
 import { DURACAO_DESFAZER, formData } from "@/hooks/use-acao";
 import { numero, plural, reais } from "@/lib/formato";
+import { OPERA_CAIXA, pode } from "@/lib/papeis";
 import { cn, contem } from "@/lib/utils";
 import { ConviteUpgrade } from "@/modules/planos/components/convite-upgrade";
-import { alternarProduto, aplicarPrecoSugerido } from "../actions";
+import { alternarEsgotado, alternarProduto, aplicarPrecoSugerido } from "../actions";
 import { SITUACAO_MARGEM, acimaDaMeta, pctCmv, precoSugerido, situacaoMargem } from "../lucro";
 import type { DadosCardapio, ProdutoCardapio } from "../queries";
 import { CategoriasDialog } from "./categorias-dialog";
 import { ProdutoSheet } from "./produto-sheet";
 
-type Filtro = "todos" | "inativos" | "sem-ficha" | "margem-baixa" | `cat:${string}`;
+type Filtro = "todos" | "inativos" | "esgotados" | "sem-ficha" | "margem-baixa" | `cat:${string}`;
 
 export function ListaCardapio({
   dados,
@@ -59,15 +60,17 @@ export function ListaCardapio({
   const [novo, setNovo] = useState(false);
   const [categorias, setCategorias] = useState(false);
   const [, iniciar] = useTransition();
-  const [produtos, alternarOtimista] = useOptimistic(dados.produtos, (atual, id: string) =>
-    atual.map((p) => (p.id === id ? { ...p, ativo: !p.ativo } : p)),
+  const [produtos, alternarOtimista] = useOptimistic(dados.produtos, (atual, m: { id: string; campo: "ativo" | "esgotado" }) =>
+    atual.map((p) => (p.id === m.id ? { ...p, [m.campo]: !p[m.campo] } : p)),
   );
+  const podeEsgotar = pode(useShell().papel, OPERA_CAIXA);
 
   const visiveis = useMemo(
     () =>
       produtos.filter((p) => {
         if (!(contem(p.nome, busca) || contem(p.categoria, busca) || contem(p.descricao, busca))) return false;
         if (filtro === "inativos") return !p.ativo;
+        if (filtro === "esgotados") return p.ativo && p.esgotado;
         if (filtro === "sem-ficha") return p.ficha.length === 0;
         if (filtro === "margem-baixa") return p.ativo && acimaDaMeta(p.cmv, meta);
         if (filtro.startsWith("cat:")) return p.categoriaId === filtro.slice(4);
@@ -79,6 +82,7 @@ export function ListaCardapio({
   const margemBaixa = produtos.filter((p) => p.ativo && acimaDaMeta(p.cmv, meta)).length;
   const verSugestao = lucro && filtro === "margem-baixa";
   const inativos = produtos.filter((p) => !p.ativo).length;
+  const esgotados = produtos.filter((p) => p.ativo && p.esgotado).length;
   const emEdicao = edicao ? produtos.find((p) => p.id === edicao.id) : null;
 
   function fecharEdicao() {
@@ -88,8 +92,17 @@ export function ListaCardapio({
 
   function alternar(p: ProdutoCardapio) {
     iniciar(async () => {
-      alternarOtimista(p.id);
+      alternarOtimista({ id: p.id, campo: "ativo" });
       const r = await alternarProduto(formData({ id: p.id }));
+      if (r.ok) toast.success(r.mensagem);
+      else toast.error(r.erro);
+    });
+  }
+
+  function esgotar(p: ProdutoCardapio) {
+    iniciar(async () => {
+      alternarOtimista({ id: p.id, campo: "esgotado" });
+      const r = await alternarEsgotado(formData({ id: p.id }));
       if (r.ok) toast.success(r.mensagem);
       else toast.error(r.erro);
     });
@@ -181,6 +194,7 @@ export function ListaCardapio({
             <div className="flex max-w-full gap-1.5 overflow-x-auto pb-0.5" role="radiogroup" aria-label="Filtros">
               {chip("todos", "Todos", produtos.length)}
               {dados.categorias.map((c) => chip(`cat:${c.id}`, c.nome, c.produtos))}
+              {esgotados > 0 && chip("esgotados", <><CircleSlash className="size-3" /> Esgotados hoje</>, esgotados)}
               {inativos > 0 && chip("inativos", "Inativos", inativos)}
               {comFicha && semFicha > 0 && chip("sem-ficha", <><TriangleAlert className="size-3" /> Sem ficha técnica</>, semFicha)}
               {lucro && margemBaixa > 0 && chip("margem-baixa", <><TrendingDown className="size-3" /> Margem baixa</>, margemBaixa)}
@@ -211,6 +225,7 @@ export function ListaCardapio({
                   {verSugestao && <TH className="text-right">Preço sugerido</TH>}
                   <TH className="text-right">Vendas 30d</TH>
                   {comFicha && <TH>Ficha técnica</TH>}
+                  <TH className="text-center">Hoje</TH>
                   <TH className="text-right">Ativo</TH>
                 </tr>
               </THead>
@@ -271,6 +286,26 @@ export function ListaCardapio({
                         </button>
                       </TD>
                     )}
+                    <TD className="text-center" onClick={(e) => e.stopPropagation()}>
+                      {p.ativo && (
+                        <button
+                          type="button"
+                          disabled={!podeEsgotar}
+                          onClick={() => esgotar(p)}
+                          aria-pressed={p.esgotado}
+                          title={p.esgotado ? "Marcar como disponível" : "Marcar como esgotado hoje"}
+                          className={cn(
+                            "inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] font-medium whitespace-nowrap transition-colors disabled:cursor-default",
+                            p.esgotado
+                              ? "border-danger/40 bg-danger-soft text-danger-soft-foreground hover:bg-danger-soft/70"
+                              : "border-success/30 bg-success-soft text-success-soft-foreground hover:bg-success-soft/70",
+                          )}
+                        >
+                          <span className={cn("size-1.5 rounded-full", p.esgotado ? "bg-danger" : "bg-success")} />
+                          {p.esgotado ? "Esgotado" : "Disponível"}
+                        </button>
+                      )}
+                    </TD>
                     <TD className="text-right" onClick={(e) => e.stopPropagation()}>
                       <Switch
                         checked={p.ativo}
