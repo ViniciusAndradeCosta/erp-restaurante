@@ -11,6 +11,7 @@ import { ProdutoSheet } from "@/modules/cardapio/components/produto-sheet";
 import { ClienteSheet } from "@/modules/clientes/components/cliente-sheet";
 import { MovimentoEstoqueDialog } from "@/modules/estoque/components/movimento-dialog";
 import { NovoPedidoDialog } from "@/modules/vendas/components/novo-pedido-dialog";
+import { PulsoPedidos } from "@/modules/vendas/components/pulso-pedidos";
 import { CommandPalette } from "./command-palette";
 import { Header } from "./header";
 import { ShellContext, type AcaoRapida } from "./shell-context";
@@ -127,6 +128,7 @@ export function AppShell({
         </div>
       </div>
 
+      <PulsoPedidos />
       <CommandPalette aberto={busca} aoMudar={setBusca} />
       <NovoPedidoDialog aberto={acao === "pedido"} aoMudar={fecharAcao} />
       {lancamentos && <LancamentoSheet aberto={acao === "lancamento"} aoMudar={fecharAcao} />}

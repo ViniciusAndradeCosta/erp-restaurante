@@ -3,7 +3,7 @@
 import { useMemo, useOptimistic, useState, useTransition } from "react";
 import Link from "next/link";
 import type { StatusPedido, TipoPedido } from "@prisma/client";
-import { ArrowRight, Armchair, Bike, ClipboardList, Columns3, List, Plus, Search, Store } from "lucide-react";
+import { ArrowRight, Armchair, Bell, Bike, ClipboardList, Columns3, List, Plus, Search, Store, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import { useShell } from "@/components/layout/shell-context";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +20,7 @@ import { cn, contem } from "@/lib/utils";
 import { avancarStatus } from "../actions";
 import type { PedidoEncerrado, PedidoQuadro } from "../queries";
 import { FLUXO, PROXIMO_STATUS, ROTULO_FORMA, STATUS_PEDIDO, proximoStatus } from "../regras";
+import { definirSom, desbloquearAudio, tocarAlerta, useSom } from "../som";
 import { TempoPedido, useAgora } from "./tempo";
 
 const ICONE_TIPO: Record<TipoPedido, React.ReactNode> = {
@@ -81,6 +82,7 @@ export function QuadroPedidos({
         }
         acoes={
           <>
+            <ControleSom />
             <Button asChild variante="secondary">
               <Link href="/app/mesas">
                 <Armchair /> Mapa de mesas
@@ -186,10 +188,51 @@ export function QuadroPedidos({
   );
 }
 
+/** Liga/desliga o alerta de pedido novo e permite testar o som (o clique já libera o áudio no navegador). */
+function ControleSom() {
+  const { ligado, liberado } = useSom();
+  function testar() {
+    desbloquearAudio();
+    // O contexto de áudio pode levar um instante para sair de "suspenso".
+    setTimeout(() => {
+      if (!tocarAlerta()) toast.error("O navegador bloqueou o som. Clique na página e tente de novo.");
+    }, 60);
+  }
+  return (
+    <div className="flex items-center rounded-lg border bg-card shadow-xs">
+      <Button
+        variante="ghost"
+        tamanho="sm"
+        className="rounded-r-none"
+        aria-pressed={ligado}
+        title={ligado ? "Som de pedido novo ligado (clique para silenciar)" : "Som desligado (clique para ligar)"}
+        onClick={() => {
+          definirSom(!ligado);
+          if (!ligado) testar();
+        }}
+      >
+        {ligado ? <Volume2 /> : <VolumeX className="text-muted-foreground" />}
+        <span className="hidden sm:inline">{ligado ? "Som" : "Mudo"}</span>
+        {ligado && !liberado && <span className="size-1.5 rounded-full bg-warning" title="Clique em qualquer lugar da página para liberar o som" />}
+      </Button>
+      <Button variante="ghost" tamanho="icon-sm" className="rounded-l-none border-l" aria-label="Testar som" title="Testar som" onClick={testar}>
+        <Bell />
+      </Button>
+    </div>
+  );
+}
+
 function CartaoPedido({ pedido: p, agora, aoAvancar }: { pedido: PedidoQuadro; agora: number; aoAvancar: () => void }) {
   const qtdItens = p.itens.reduce((s, i) => s + i.quantidade, 0);
+  // Pedido do cardápio digital ainda não aceito: chama atenção até alguém mandar para a cozinha.
+  const aguardando = p.online && p.status === "ABERTO";
   return (
-    <article className="group relative rounded-lg border bg-card p-3 shadow-xs transition-[box-shadow,border-color,transform] hover:-translate-y-px hover:border-input hover:shadow-md">
+    <article
+      className={cn(
+        "group relative rounded-lg border bg-card p-3 shadow-xs transition-[box-shadow,border-color,transform] hover:-translate-y-px hover:border-input hover:shadow-md",
+        aguardando && "animate-chegou border-primary/50 ring-1 ring-primary/25",
+      )}
+    >
       <Link href={`/app/pedidos/${p.id}`} className="absolute inset-0 z-0 rounded-lg" aria-label={`Abrir pedido ${p.numero}`} />
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -200,7 +243,7 @@ function CartaoPedido({ pedido: p, agora, aoAvancar }: { pedido: PedidoQuadro; a
           </p>
           {p.entrega && (
             <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-              {p.online && <Badge tom="primary">Online</Badge>}
+              {p.online && <Badge tom="primary" ponto={aguardando}>{aguardando ? "Novo · online" : "Online"}</Badge>}
               {p.entrega.bairro && <span className="truncate">{p.entrega.bairro}</span>}
               {p.entrega.forma && (
                 <span>

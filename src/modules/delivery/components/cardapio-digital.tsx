@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import {
   ArrowLeft,
   Bike,
@@ -35,18 +35,19 @@ const CLIENTE_VAZIO: Cliente = { nome: "", telefone: "", bairroId: "", endereco:
 /** Estado salvo no aparelho: o carrinho sobrevive a recarregar a página, e os dados do cliente ao próximo pedido. */
 function usePersistido<T>(chave: string, inicial: T) {
   const [valor, setValor] = useState<T>(inicial);
-  const carregado = useRef(false);
+  // Só grava depois de ler: senão o valor inicial (vazio) apagaria o que estava salvo.
+  const [lido, setLido] = useState(false);
   useEffect(() => {
     try {
       const salvo = localStorage.getItem(chave);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- leitura única do localStorage após montar (evita divergência no SSR)
       if (salvo) setValor(JSON.parse(salvo) as T);
     } catch {}
-    carregado.current = true;
+    setLido(true);
   }, [chave]);
   useEffect(() => {
-    if (carregado.current) localStorage.setItem(chave, JSON.stringify(valor));
-  }, [chave, valor]);
+    if (lido) localStorage.setItem(chave, JSON.stringify(valor));
+  }, [chave, valor, lido]);
   return [valor, setValor] as const;
 }
 
