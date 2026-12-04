@@ -51,6 +51,7 @@ export async function dadosCardapio(restauranteId: string, { lucro }: { lucro: b
         descricao: p.descricao,
         preco: p.precoCentavos,
         ativo: p.ativo,
+        esgotado: p.esgotado,
         categoriaId: p.categoria?.id ?? null,
         categoria: p.categoria?.nome ?? null,
         vendidos30: vendidos.get(p.id) ?? 0,

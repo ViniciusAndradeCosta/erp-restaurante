@@ -276,6 +276,7 @@ export async function criarRestauranteDemo() {
         usuarioId,
         criadoEm,
         fechadoEm,
+        statusEm: fechadoEm,
       });
       if (!cancelado) {
         const antes = pagamentos.length;
@@ -325,7 +326,7 @@ export async function criarRestauranteDemo() {
     const tipo = sortearTipo();
     const total = montarItens(pedidoId, tipo, true);
     const fechadoEm = new Date(Math.min(agora.getTime() - 6e4, criadoEm.getTime() + r.inteiro(15, 50) * 6e4));
-    pedidos.push({ id: pedidoId, restauranteId, numero: 0, tipo, status: "PAGO", ...sortearOrigem(tipo), usuarioId, criadoEm, fechadoEm });
+    pedidos.push({ id: pedidoId, restauranteId, numero: 0, tipo, status: "PAGO", ...sortearOrigem(tipo), usuarioId, criadoEm, fechadoEm, statusEm: fechadoEm });
     registrarPagamento(pedidoId, caixaHoje, total, fechadoEm);
   }
   const porChave = Object.fromEntries(produtos.map((p) => [p.chave, p]));
@@ -376,6 +377,8 @@ export async function criarRestauranteDemo() {
       clienteNome: cliente?.nome ?? null,
       usuarioId,
       criadoEm,
+      // Há quanto tempo está na etapa atual: parte do tempo total (alguns passam da meta, para o quadro mostrar o SLA).
+      statusEm: a.status === "ABERTO" ? criadoEm : new Date(agora.getTime() - Math.round(a.min * 0.6) * 6e4),
     });
     for (const [chave, q, obs] of a.itens) {
       itens.push({ id: randomUUID(), pedidoId, produtoId: porChave[chave].id, quantidade: q, precoUnitCentavos: porChave[chave].preco, observacao: obs ?? null });

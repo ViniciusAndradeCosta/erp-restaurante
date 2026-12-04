@@ -5,7 +5,7 @@ import { z } from "zod";
 import { ErroNegocio, executar, validar } from "@/lib/acao";
 import { db } from "@/lib/db";
 import { reais, tentarCentavos, tentarDecimal } from "@/lib/formato";
-import { GESTAO } from "@/lib/papeis";
+import { GESTAO, OPERA_CAIXA } from "@/lib/papeis";
 import { sucesso, type Resultado } from "@/lib/resultado";
 import { exigirRestaurante } from "@/lib/tenant";
 import { exigirRecurso } from "@/modules/planos/acesso";
@@ -109,6 +109,22 @@ export async function alternarProduto(form: FormData): Promise<Resultado> {
     await db.produto.update({ where: { id: p.id }, data: { ativo: !p.ativo } });
     atualizar();
     return sucesso(p.ativo ? `${p.nome} desativado (sai das vendas)` : `${p.nome} ativado`);
+  });
+}
+
+/**
+ * Esgotado hoje: o prato continua no cardápio (aparece como esgotado no cardápio digital),
+ * mas não pode ser pedido online. Coisa do dia a dia, então o caixa também pode marcar.
+ */
+export async function alternarEsgotado(form: FormData): Promise<Resultado> {
+  return executar(async () => {
+    const { restauranteId } = await exigirRestaurante(OPERA_CAIXA);
+    const p = await db.produto.findFirst({ where: { id: String(form.get("id")), restauranteId } });
+    if (!p) throw new ErroNegocio("Produto não encontrado");
+    await db.produto.update({ where: { id: p.id }, data: { esgotado: !p.esgotado } });
+    atualizar();
+    revalidatePath("/menu/[slug]", "page");
+    return sucesso(p.esgotado ? `${p.nome} disponível de novo` : `${p.nome} marcado como esgotado`);
   });
 }
 

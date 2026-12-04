@@ -9,6 +9,8 @@ import {
   ArrowRightLeft,
   Banknote,
   Ban,
+  Bike,
+  ChefHat,
   Check,
   CircleCheckBig,
   CreditCard,
@@ -311,7 +313,7 @@ export function Comanda({
                   {PROXIMO_STATUS[pedido.status]} <ArrowRight />
                 </Button>
               )}
-              {editavel && (ehMesa || (podeReceber && pago === 0)) && (
+              {editavel && (itens.length > 0 || ehMesa || (podeReceber && pago === 0)) && (
                 <Menu>
                   <MenuTrigger asChild>
                     <Button variante="secondary" tamanho="icon" aria-label="Mais ações">
@@ -319,6 +321,19 @@ export function Comanda({
                     </Button>
                   </MenuTrigger>
                   <MenuContent>
+                    {itens.length > 0 && (
+                      <>
+                        <MenuItem onSelect={() => window.open(`/impressao/cozinha/${pedido.id}`, "_blank", "noopener")}>
+                          <ChefHat /> Imprimir via da cozinha
+                        </MenuItem>
+                        {pedido.entrega && (
+                          <MenuItem onSelect={() => window.open(`/impressao/entrega/${pedido.id}`, "_blank", "noopener")}>
+                            <Bike /> Imprimir via do entregador
+                          </MenuItem>
+                        )}
+                        {(ehMesa || (podeReceber && pago === 0)) && <MenuSeparator />}
+                      </>
+                    )}
                     {ehMesa && (
                       <MenuItem onSelect={() => setTransferir(true)}>
                         <ArrowRightLeft /> Transferir ou juntar mesa

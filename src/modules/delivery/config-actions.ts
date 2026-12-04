@@ -5,7 +5,7 @@ import { z } from "zod";
 import { ErroNegocio, executar, validar } from "@/lib/acao";
 import { db } from "@/lib/db";
 import { tentarCentavos } from "@/lib/formato";
-import { GESTAO } from "@/lib/papeis";
+import { GESTAO, OPERA_CAIXA } from "@/lib/papeis";
 import { sucesso, type Resultado } from "@/lib/resultado";
 import { exigirRestaurante } from "@/lib/tenant";
 import { SLUG_VALIDO, gerarSlug } from "./regras";
@@ -45,6 +45,26 @@ export async function salvarDelivery(form: FormData): Promise<Resultado<{ slug: 
     await db.restaurante.update({ where: { id: restauranteId }, data: d });
     atualizar();
     return sucesso(d.deliveryAtivo ? "Cardápio digital recebendo pedidos" : "Configurações salvas", { slug: d.slug });
+  });
+}
+
+/**
+ * Pausa ou retoma os pedidos online com um clique (no quadro de pedidos, na correria).
+ * O cardápio continua no ar para consulta enquanto pausado.
+ */
+export async function alternarPedidosOnline(form: FormData): Promise<Resultado> {
+  return executar(async () => {
+    const { restauranteId } = await exigirRestaurante(OPERA_CAIXA);
+    const ativo = form.get("ativo") === "true";
+    const r = await db.restaurante.findUnique({ where: { id: restauranteId }, select: { slug: true } });
+    if (ativo && !r?.slug) throw new ErroNegocio("Configure o cardápio digital em Configurações antes de abrir");
+    if (ativo && !(await db.bairroEntrega.count({ where: { restauranteId, ativo: true } }))) {
+      throw new ErroNegocio("Cadastre ao menos um bairro atendido antes de abrir para pedidos");
+    }
+    await db.restaurante.update({ where: { id: restauranteId }, data: { deliveryAtivo: ativo } });
+    atualizar();
+    revalidatePath("/app/pedidos");
+    return sucesso(ativo ? "Pedidos online abertos" : "Pedidos online pausados");
   });
 }
 

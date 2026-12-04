@@ -3,13 +3,13 @@
 import { useMemo, useOptimistic, useState, useTransition } from "react";
 import Link from "next/link";
 import type { StatusPedido, TipoPedido } from "@prisma/client";
-import { Armchair, Bell, Bike, ClipboardList, Columns3, List, Plus, Search, Store, Volume2, VolumeX } from "lucide-react";
+import { AlarmClock, Armchair, Bell, Bike, ClipboardList, Columns3, Globe, List, Plus, Search, Store, Timer, Volume2, VolumeX, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { useShell } from "@/components/layout/shell-context";
 import { useConfirmar } from "@/components/providers/providers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Segmentado } from "@/components/ui/controles";
+import { Segmentado, Switch } from "@/components/ui/controles";
 import { EmptyState, Kbd } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/kpi";
@@ -20,20 +20,28 @@ import { cn, contem } from "@/lib/utils";
 import { OPERA_CAIXA, pode } from "@/lib/papeis";
 import { cancelarPedido, moverStatus } from "../actions";
 import type { PedidoEncerrado, PedidoQuadro } from "../queries";
-import { PROXIMO_STATUS, ROTULO_FORMA, STATUS_PEDIDO, proximoStatus } from "../regras";
+import { alternarPedidosOnline } from "@/modules/delivery/config-actions";
+import { PROXIMO_STATUS, ROTULO_FORMA, STATUS_PEDIDO, metaEtapa, proximoStatus, situacaoEtapa } from "../regras";
 import { Kanban, type AcoesPedido } from "./kanban";
 import { definirSom, desbloquearAudio, tocarAlerta, useSom } from "../som";
-import { TempoPedido, useAgora } from "./tempo";
+import { TempoEtapa, minutosDesde, useAgora } from "./tempo";
 
 type FiltroTipo = "TODOS" | TipoPedido;
+/** Atalhos de filtro vindos das métricas do topo. */
+type Foco = "atrasados" | "aceite" | null;
+
+const atrasado = (p: PedidoQuadro, agora: number) => situacaoEtapa(minutosDesde(p.statusEm, agora), metaEtapa(p.tipo, p.status)) === "atrasado";
+const aguardandoAceite = (p: PedidoQuadro) => p.online && p.status === "ABERTO";
 
 export function QuadroPedidos({
   emAndamento,
   encerrados,
+  online,
   agoraServidor,
 }: {
   emAndamento: PedidoQuadro[];
   encerrados: PedidoEncerrado[];
+  online: { ativo: boolean; slug: string } | null;
   agoraServidor: number;
 }) {
   const { abrirAcao, papel } = useShell();
@@ -42,6 +50,7 @@ export function QuadroPedidos({
   const [visao, setVisao] = useState<"quadro" | "lista">("quadro");
   const [tipo, setTipo] = useState<FiltroTipo>("TODOS");
   const [busca, setBusca] = useState("");
+  const [foco, setFoco] = useState<Foco>(null);
   const [, iniciar] = useTransition();
   const confirmar = useConfirmar();
   // Mudança de etapa aparece na hora; se o servidor recusar, o quadro volta sozinho ao estado real.
@@ -55,10 +64,20 @@ export function QuadroPedidos({
     lista.filter(
       (p) => (tipo === "TODOS" || p.tipo === tipo) && (contem(p.origem, busca) || String(p.numero).includes(busca.replace("#", ""))),
     );
-  const visiveis = useMemo(() => filtrar(pedidos), [pedidos, tipo, busca]); // eslint-disable-line react-hooks/exhaustive-deps
+  const visiveis = useMemo(
+    () =>
+      filtrar(pedidos).filter((p) => (foco === "atrasados" ? atrasado(p, agora) : foco === "aceite" ? aguardandoAceite(p) : true)),
+    [pedidos, tipo, busca, foco, agora], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const fechados = useMemo(() => filtrar(encerrados), [encerrados, tipo, busca]); // eslint-disable-line react-hooks/exhaustive-deps
   const emAberto = pedidos.reduce((s, p) => s + p.total - p.pago, 0);
-  const vendidoHoje = encerrados.filter((p) => p.status === "PAGO").reduce((s, p) => s + p.total, 0);
+  const pagos = encerrados.filter((p) => p.status === "PAGO");
+  const vendidoHoje = pagos.reduce((s, p) => s + p.total, 0);
+  const atrasados = pedidos.filter((p) => atrasado(p, agora)).length;
+  const aceite = pedidos.filter(aguardandoAceite).length;
+  // Tempo médio do pedido aberto até fechado (pagos hoje).
+  const duracoes = pagos.filter((p) => p.fechadoEm).map((p) => (new Date(p.fechadoEm!).getTime() - new Date(p.criadoEm).getTime()) / 60000);
+  const tempoMedio = duracoes.length ? Math.round(duracoes.reduce((a, b) => a + b, 0) / duracoes.length) : null;
 
   function mover(p: PedidoQuadro, destino: StatusPedido, desfazendo = false) {
     const origem = p.status;
@@ -99,15 +118,10 @@ export function QuadroPedidos({
     <div className="animate-enter">
       <PageHeader
         titulo="Pedidos"
-        descricao={
-          <>
-            <span className="tabular-nums">{pedidos.length}</span> em andamento ·{" "}
-            <span className="tabular-nums">{reais(emAberto)}</span> a receber ·{" "}
-            <span className="tabular-nums">{reais(vendidoHoje)}</span> fechados hoje
-          </>
-        }
+        descricao="Acompanhe cada pedido do aceite à entrega. Arraste os cartões entre as etapas."
         acoes={
           <>
+            {online && <PausaOnline ativo={online.ativo} />}
             <ControleSom />
             <Button asChild variante="secondary">
               <Link href="/app/mesas">
@@ -120,6 +134,30 @@ export function QuadroPedidos({
           </>
         }
       />
+
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        <Metrica icone={<ClipboardList />} rotulo="Em andamento" valor={pedidos.length} detalhe={`${reais(emAberto)} a receber`} />
+        <Metrica
+          icone={<Globe />}
+          rotulo="Aguardando aceite"
+          valor={aceite}
+          detalhe="pedidos online"
+          tom={aceite > 0 ? "primary" : undefined}
+          ativo={foco === "aceite"}
+          aoClicar={aceite > 0 || foco === "aceite" ? () => setFoco(foco === "aceite" ? null : "aceite") : undefined}
+        />
+        <Metrica
+          icone={<AlarmClock />}
+          rotulo="Atrasados"
+          valor={atrasados}
+          detalhe="acima da meta da etapa"
+          tom={atrasados > 0 ? "danger" : undefined}
+          ativo={foco === "atrasados"}
+          aoClicar={atrasados > 0 || foco === "atrasados" ? () => setFoco(foco === "atrasados" ? null : "atrasados") : undefined}
+        />
+        <Metrica icone={<Timer />} rotulo="Tempo médio" valor={tempoMedio === null ? "—" : `${tempoMedio} min`} detalhe="do pedido ao pagamento, hoje" />
+        <Metrica icone={<Wallet />} rotulo="Fechado hoje" valor={reais(vendidoHoje)} detalhe={`${pagos.length} ${pagos.length === 1 ? "pedido pago" : "pedidos pagos"}`} />
+      </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Segmentado
@@ -150,6 +188,11 @@ export function QuadroPedidos({
           onChange={(e) => setBusca(e.target.value)}
           aria-label="Buscar pedidos"
         />
+        {foco && aba === "andamento" && (
+          <Button variante="secondary" tamanho="sm" onClick={() => setFoco(null)}>
+            {foco === "atrasados" ? "Só atrasados" : "Só aguardando aceite"} <X />
+          </Button>
+        )}
         {aba === "andamento" && (
           <Segmentado
             rotulo="Visualização"
@@ -185,6 +228,81 @@ export function QuadroPedidos({
         <ListaEncerrados pedidos={fechados} />
       )}
     </div>
+  );
+}
+
+function Metrica({
+  icone,
+  rotulo,
+  valor,
+  detalhe,
+  tom,
+  ativo,
+  aoClicar,
+}: {
+  icone: React.ReactNode;
+  rotulo: string;
+  valor: React.ReactNode;
+  detalhe: string;
+  tom?: "primary" | "danger";
+  ativo?: boolean;
+  aoClicar?: () => void;
+}) {
+  const Tag = aoClicar ? "button" : "div";
+  return (
+    <Tag
+      {...(aoClicar ? { type: "button" as const, onClick: aoClicar, "aria-pressed": ativo, title: ativo ? "Mostrar todos" : `Filtrar: ${rotulo.toLowerCase()}` } : {})}
+      className={cn(
+        "flex min-w-0 flex-col gap-0.5 rounded-xl border bg-card px-3.5 py-2.5 text-left shadow-xs transition-[border-color,box-shadow,background-color]",
+        aoClicar && "hover:border-input hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        tom === "primary" && "border-primary/40 bg-primary-soft/40",
+        tom === "danger" && "border-danger/40 bg-danger-soft/40",
+        ativo && "ring-2 ring-ring",
+      )}
+    >
+      <span
+        className={cn(
+          "flex items-center gap-1.5 text-xs text-muted-foreground [&_svg]:size-3.5",
+          tom === "primary" && "text-primary-soft-foreground",
+          tom === "danger" && "text-danger-soft-foreground",
+        )}
+      >
+        {icone}
+        {rotulo}
+      </span>
+      <span className="text-lg font-semibold tabular-nums">{valor}</span>
+      <span className="truncate text-[11px] text-muted-foreground">{detalhe}</span>
+    </Tag>
+  );
+}
+
+/** Pausa/retoma os pedidos do cardápio digital sem sair do quadro. */
+function PausaOnline({ ativo }: { ativo: boolean }) {
+  const [ligado, setLigado] = useOptimistic(ativo);
+  const [pendente, iniciar] = useTransition();
+  return (
+    <label
+      className={cn(
+        "flex h-9 cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 text-[13px] shadow-xs",
+        !ligado && "border-warning/50 bg-warning-soft/50",
+      )}
+      title={ligado ? "Pausar pedidos pelo cardápio digital" : "Voltar a receber pedidos pelo cardápio digital"}
+    >
+      <Switch
+        checked={ligado}
+        disabled={pendente}
+        aria-label="Receber pedidos online"
+        onCheckedChange={(v) =>
+          iniciar(async () => {
+            setLigado(v);
+            const r = await alternarPedidosOnline(formData({ ativo: v }));
+            if (r.ok) toast.success(r.mensagem);
+            else toast.error(r.erro);
+          })
+        }
+      />
+      <span className="hidden whitespace-nowrap sm:inline">{ligado ? "Online aberto" : "Online pausado"}</span>
+    </label>
   );
 }
 
@@ -250,7 +368,7 @@ function ListaAndamento({ pedidos, agora, aoAvancar }: { pedidos: PedidoQuadro[]
                 </Badge>
               </TD>
               <TD>
-                <TempoPedido desde={p.criadoEm} agora={agora} />
+                <TempoEtapa pedido={p} agora={agora} />
               </TD>
               <TD className="text-right tabular-nums">{p.itens.reduce((s, i) => s + i.quantidade, 0)}</TD>
               <TD className="text-right font-medium tabular-nums">{reais(p.total)}</TD>

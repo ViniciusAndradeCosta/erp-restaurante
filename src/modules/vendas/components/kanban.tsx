@@ -22,7 +22,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { Armchair, ArrowLeft, ArrowRight, Bike, Copy, ExternalLink, MoreHorizontal, Phone, Store, Trash2 } from "lucide-react";
+import { Armchair, ArrowLeft, ArrowRight, Bike, ChefHat, Copy, ExternalLink, MoreHorizontal, Phone, Store, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,9 +31,9 @@ import { tomSolido } from "@/components/ui/estilos";
 import { reais } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 import type { PedidoQuadro } from "../queries";
-import { FLUXO, PROXIMO_STATUS, ROTULO_FORMA, STATUS_PEDIDO } from "../regras";
+import { FLUXO, PROXIMO_STATUS, ROTULO_FORMA, STATUS_PEDIDO, metaEtapa, situacaoEtapa } from "../regras";
 import { pausarPulso } from "./pulso-pedidos";
-import { TempoPedido } from "./tempo";
+import { TempoEtapa, minutosDesde } from "./tempo";
 
 export const ICONE_TIPO: Record<TipoPedido, React.ReactNode> = {
   MESA: <Armchair className="size-3.5" />,
@@ -194,6 +194,7 @@ function Coluna({
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
   const alvo = origem !== null && origem !== status;
+  const atrasados = pedidos.filter((p) => situacaoEtapa(minutosDesde(p.statusEm, agora), metaEtapa(p.tipo, p.status)) === "atrasado").length;
   return (
     <section
       ref={setNodeRef}
@@ -208,6 +209,11 @@ function Coluna({
         <span className={cn("size-2 rounded-full", tomSolido[STATUS_PEDIDO[status].tom])} />
         <h2 className="text-[13px] font-semibold">{STATUS_PEDIDO[status].rotulo}</h2>
         <span className="text-xs text-muted-foreground tabular-nums">{pedidos.length}</span>
+        {atrasados > 0 && (
+          <Badge tom="danger" ponto>
+            {atrasados} {atrasados === 1 ? "atrasado" : "atrasados"}
+          </Badge>
+        )}
         <span className="ml-auto text-xs text-muted-foreground tabular-nums">{reais(pedidos.reduce((s, p) => s + p.total, 0))}</span>
       </header>
       <div className="grid grid-cols-1 gap-2">
@@ -274,6 +280,7 @@ export function CartaoPedido({ pedido: p, agora, acoes }: { pedido: PedidoQuadro
   const qtdItens = p.itens.reduce((s, i) => s + i.quantidade, 0);
   // Pedido do cardápio digital ainda não aceito: chama atenção até alguém mandar para a cozinha.
   const aguardando = p.online && p.status === "ABERTO";
+  const atrasado = situacaoEtapa(minutosDesde(p.statusEm, agora), metaEtapa(p.tipo, p.status)) === "atrasado";
   const indice = FLUXO.indexOf(p.status);
   const anterior = indice > 0 ? FLUXO[indice - 1] : null;
   const proximo = indice >= 0 && indice < FLUXO.length - 1 ? FLUXO[indice + 1] : null;
@@ -281,9 +288,11 @@ export function CartaoPedido({ pedido: p, agora, acoes }: { pedido: PedidoQuadro
     <article
       className={cn(
         "group relative rounded-lg border bg-card p-3 shadow-xs transition-[box-shadow,border-color,transform] hover:-translate-y-px hover:border-input hover:shadow-md",
+        atrasado && "border-danger/40",
         aguardando && "animate-chegou border-primary/50 ring-1 ring-primary/25",
       )}
     >
+      {atrasado && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-danger" aria-hidden />}
       {acoes && (
         <Link
           href={`/app/pedidos/${p.id}`}
@@ -317,7 +326,7 @@ export function CartaoPedido({ pedido: p, agora, acoes }: { pedido: PedidoQuadro
           )}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          <TempoPedido desde={p.criadoEm} agora={agora} />
+          <TempoEtapa pedido={p} agora={agora} />
           {acoes && <MenuCartao pedido={p} acoes={acoes} anterior={anterior} />}
         </div>
       </div>
@@ -380,6 +389,16 @@ function MenuCartao({ pedido: p, acoes, anterior }: { pedido: PedidoQuadro; acoe
             <ExternalLink /> Abrir comanda
           </Link>
         </MenuItem>
+        {p.itens.length > 0 && (
+          <MenuItem onSelect={() => window.open(`/impressao/cozinha/${p.id}`, "_blank", "noopener")}>
+            <ChefHat /> Imprimir via da cozinha
+          </MenuItem>
+        )}
+        {p.entrega && p.itens.length > 0 && (
+          <MenuItem onSelect={() => window.open(`/impressao/entrega/${p.id}`, "_blank", "noopener")}>
+            <Bike /> Imprimir via do entregador
+          </MenuItem>
+        )}
         {endereco && (
           <MenuItem onSelect={() => copiar(endereco, "Endereço")}>
             <Copy /> Copiar endereço
