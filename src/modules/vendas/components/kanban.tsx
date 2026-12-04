@@ -266,7 +266,7 @@ function CartaoArrastavel({ pedido: p, agora, acoes }: { pedido: PedidoQuadro; a
       aria-label={`Pedido ${p.numero}, ${p.origem}`}
       onKeyDown={(e) => e.target === e.currentTarget && onKeyDown?.(e)}
       className={cn(
-        "min-w-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "min-w-0 animate-card-in rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring",
         !semItens && "cursor-grab touch-manipulation active:cursor-grabbing",
         isDragging && "opacity-35",
       )}
@@ -311,7 +311,8 @@ export function CartaoPedido({ pedido: p, agora, acoes }: { pedido: PedidoQuadro
           {p.entrega && (
             <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
               {p.online && (
-                <Badge tom="primary" ponto={aguardando}>
+                <Badge tom="primary">
+                  {aguardando && <Ping />}
                   {aguardando ? "Novo · online" : "Online"}
                 </Badge>
               )}
@@ -370,6 +371,16 @@ export function CartaoPedido({ pedido: p, agora, acoes }: { pedido: PedidoQuadro
         )}
       </div>
     </article>
+  );
+}
+
+/** Ponto pulsando: pedido esperando alguém aceitar. */
+export function Ping({ className }: { className?: string }) {
+  return (
+    <span className={cn("relative flex size-1.5", className)} aria-hidden>
+      <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75" />
+      <span className="relative inline-flex size-1.5 rounded-full bg-primary" />
+    </span>
   );
 }
 

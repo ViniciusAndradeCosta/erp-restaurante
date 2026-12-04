@@ -167,7 +167,7 @@ export function CardapioDigital({ slug, dados }: { slug: string; dados: Cardapio
         </div>
       </div>
 
-      <main className="mx-auto max-w-3xl px-4">
+      <main className={cn("mx-auto max-w-3xl px-4", qtdItens > 0 && "pb-20")}>
         {filtradas.length === 0 && (
           <p className="py-16 text-center text-sm text-muted-foreground">Nada encontrado para “{busca}”.</p>
         )}
@@ -185,7 +185,7 @@ export function CardapioDigital({ slug, dados }: { slug: string; dados: Cardapio
                       onClick={() => setProdutoAberto(p)}
                       className={cn(
                         "group flex h-full w-full flex-col rounded-xl border bg-card p-3.5 text-left shadow-xs transition-all outline-none",
-                        "hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring/60 motion-reduce:hover:translate-y-0",
+                        "hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring/60 active:translate-y-0 active:scale-[0.99] motion-reduce:hover:translate-y-0",
                         "disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-xs",
                       )}
                     >
@@ -210,7 +210,7 @@ export function CardapioDigital({ slug, dados }: { slug: string; dados: Cardapio
                           )
                         )}
                         {!p.esgotado && (
-                          <span className="ml-auto flex size-8 items-center justify-center rounded-full bg-primary-soft text-primary-soft-foreground transition-transform group-hover:scale-110 motion-reduce:transform-none">
+                          <span className="ml-auto flex size-8 items-center justify-center rounded-full bg-primary-soft text-primary-soft-foreground transition-[transform,background-color,color] group-hover:scale-110 group-hover:bg-primary group-hover:text-primary-foreground motion-reduce:transform-none">
                             <Plus className="size-4" />
                           </span>
                         )}
@@ -232,7 +232,9 @@ export function CardapioDigital({ slug, dados }: { slug: string; dados: Cardapio
             <Button tamanho="lg" className="w-full justify-between" onClick={() => setSacolaAberta(true)}>
               <span className="flex items-center gap-2">
                 <ShoppingBag /> Ver sacola
-                <span className="rounded-full bg-primary-foreground/20 px-2 py-0.5 text-xs tabular-nums">{qtdItens}</span>
+                <span key={qtdItens} className="rounded-full bg-primary-foreground/20 px-2 py-0.5 text-xs tabular-nums animate-pop">
+                  {qtdItens}
+                </span>
               </span>
               <span className="tabular-nums">{reais(subtotal)}</span>
             </Button>

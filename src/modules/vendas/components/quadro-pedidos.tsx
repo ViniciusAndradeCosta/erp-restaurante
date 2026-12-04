@@ -22,7 +22,7 @@ import { cancelarPedido, moverStatus } from "../actions";
 import type { PedidoEncerrado, PedidoQuadro } from "../queries";
 import { alternarPedidosOnline } from "@/modules/delivery/config-actions";
 import { PROXIMO_STATUS, ROTULO_FORMA, STATUS_PEDIDO, metaEtapa, proximoStatus, situacaoEtapa } from "../regras";
-import { Kanban, type AcoesPedido } from "./kanban";
+import { Kanban, Ping, type AcoesPedido } from "./kanban";
 import { definirSom, desbloquearAudio, tocarAlerta, useSom } from "../som";
 import { TempoEtapa, minutosDesde, useAgora } from "./tempo";
 
@@ -135,7 +135,8 @@ export function QuadroPedidos({
         }
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      {/* No celular, as métricas viram uma faixa com rolagem lateral para não empurrar o quadro para baixo. */}
+      <div className="-mx-4 mb-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-5">
         <Metrica icone={<ClipboardList />} rotulo="Em andamento" valor={pedidos.length} detalhe={`${reais(emAberto)} a receber`} />
         <Metrica
           icone={<Globe />}
@@ -253,7 +254,7 @@ function Metrica({
     <Tag
       {...(aoClicar ? { type: "button" as const, onClick: aoClicar, "aria-pressed": ativo, title: ativo ? "Mostrar todos" : `Filtrar: ${rotulo.toLowerCase()}` } : {})}
       className={cn(
-        "flex min-w-0 flex-col gap-0.5 rounded-xl border bg-card px-3.5 py-2.5 text-left shadow-xs transition-[border-color,box-shadow,background-color]",
+        "flex w-40 shrink-0 snap-start flex-col gap-0.5 rounded-xl border bg-card px-3.5 py-2.5 text-left shadow-xs transition-[border-color,box-shadow,background-color] sm:w-auto sm:min-w-0",
         aoClicar && "hover:border-input hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         tom === "primary" && "border-primary/40 bg-primary-soft/40",
         tom === "danger" && "border-danger/40 bg-danger-soft/40",
@@ -269,6 +270,7 @@ function Metrica({
       >
         {icone}
         {rotulo}
+        {tom === "primary" && <Ping className="ml-auto" />}
       </span>
       <span className="text-lg font-semibold tabular-nums">{valor}</span>
       <span className="truncate text-[11px] text-muted-foreground">{detalhe}</span>
