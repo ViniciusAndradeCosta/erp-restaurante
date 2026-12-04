@@ -54,10 +54,14 @@ export const TAXAS_SERVICO = [0, 5, 8, 10, 12, 13, 15] as const;
 /** Taxa de serviço sobre os itens, arredondada ao centavo. */
 export const valorTaxa = (subtotal: number, pct: number) => Math.round((subtotal * pct) / 100);
 
-/** Total a receber: itens + taxa de serviço (quando a comanda tem). */
-export function totalPedido(p: { itens: { quantidade: number; precoUnitCentavos: number }[]; taxaServico: number }) {
+/** Total a receber: itens + taxa de serviço (quando a comanda tem) + taxa de entrega (delivery). */
+export function totalPedido(p: {
+  itens: { quantidade: number; precoUnitCentavos: number }[];
+  taxaServico: number;
+  taxaEntrega?: number;
+}) {
   const subtotal = totalItens(p.itens);
-  return subtotal + valorTaxa(subtotal, p.taxaServico);
+  return subtotal + valorTaxa(subtotal, p.taxaServico) + (p.taxaEntrega ?? 0);
 }
 
 export function totalPago(pagamentos: { valorCentavos: number }[]) {

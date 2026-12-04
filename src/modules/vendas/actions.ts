@@ -159,9 +159,9 @@ async function itemEditavel(itemId: string, restauranteId: string) {
 }
 
 /** Garante que o total (itens + taxa) não fique abaixo do que já foi pago (pagamento parcial). */
-function validarTotal(novoSubtotal: number, taxaServico: number, pagamentos: { valorCentavos: number }[]) {
+function validarTotal(novoSubtotal: number, taxaServico: number, pagamentos: { valorCentavos: number }[], taxaEntrega = 0) {
   const pago = totalPago(pagamentos);
-  if (novoSubtotal + valorTaxa(novoSubtotal, taxaServico) < pago) {
+  if (novoSubtotal + valorTaxa(novoSubtotal, taxaServico) + taxaEntrega < pago) {
     throw new ErroNegocio(`Este pedido já tem ${reais(pago)} pagos: o total não pode ficar abaixo disso.`);
   }
 }
@@ -173,7 +173,7 @@ export async function alterarQuantidade(form: FormData): Promise<Resultado> {
     const quantidade = Math.min(99, Math.max(1, item.quantidade + Math.sign(Number(form.get("delta") ?? 0))));
     if (quantidade === item.quantidade) return sucesso();
     const novoSubtotal = totalItens(item.pedido.itens) + (quantidade - item.quantidade) * item.precoUnitCentavos;
-    validarTotal(novoSubtotal, item.pedido.taxaServico, item.pedido.pagamentos);
+    validarTotal(novoSubtotal, item.pedido.taxaServico, item.pedido.pagamentos, item.pedido.taxaEntrega);
     await db.itemPedido.update({ where: { id: item.id }, data: { quantidade } });
     atualizar(item.pedidoId);
     return sucesso();
@@ -184,7 +184,7 @@ export async function removerItem(form: FormData): Promise<Resultado> {
   return executar(async () => {
     const { restauranteId } = await exigirRestaurante();
     const item = await itemEditavel(String(form.get("itemId")), restauranteId);
-    validarTotal(totalItens(item.pedido.itens) - item.quantidade * item.precoUnitCentavos, item.pedido.taxaServico, item.pedido.pagamentos);
+    validarTotal(totalItens(item.pedido.itens) - item.quantidade * item.precoUnitCentavos, item.pedido.taxaServico, item.pedido.pagamentos, item.pedido.taxaEntrega);
     await db.itemPedido.delete({ where: { id: item.id } });
     atualizar(item.pedidoId);
     return sucesso(`${item.produto.nome} removido`);
@@ -198,7 +198,7 @@ export async function avancarStatus(form: FormData): Promise<Resultado> {
     const proximo = proximoStatus(pedido.status);
     if (!proximo) throw new ErroNegocio("Este pedido não pode avançar de etapa");
     if (pedido.itens.length === 0) throw new ErroNegocio("Adicione itens antes de avançar o pedido");
-    await db.pedido.update({ where: { id: pedido.id }, data: { status: proximo } });
+    await db.pedido.update({ where: { id: pedido.id }, data: { status: proximo, statusEm: new Date() } });
     atualizar(pedido.id);
     return sucesso(`Pedido #${pedido.numero}: ${STATUS_PEDIDO[proximo].rotulo.toLowerCase()}`);
   });
@@ -212,7 +212,7 @@ export async function cancelarPedido(form: FormData): Promise<Resultado> {
       throw new ErroNegocio("Pedidos com pagamento registrado não podem ser cancelados");
     }
     if (pedido.status === "CANCELADO") return sucesso("Pedido já estava cancelado");
-    await db.pedido.update({ where: { id: pedido.id }, data: { status: "CANCELADO", fechadoEm: new Date() } });
+    await db.pedido.update({ where: { id: pedido.id }, data: { status: "CANCELADO", fechadoEm: new Date(), statusEm: new Date() } });
     atualizar(pedido.id);
     return sucesso(`Pedido #${pedido.numero} cancelado`);
   });
@@ -237,7 +237,7 @@ export async function alternarTaxaServico(form: FormData): Promise<Resultado> {
     const pedido = await pedidoAberto(String(form.get("pedidoId")), restauranteId);
     const restaurante = await db.restaurante.findUnique({ where: { id: restauranteId }, select: { taxaServico: true } });
     const nova = pedido.taxaServico ? 0 : restaurante?.taxaServico || 10;
-    validarTotal(totalItens(pedido.itens), nova, pedido.pagamentos);
+    validarTotal(totalItens(pedido.itens), nova, pedido.pagamentos, pedido.taxaEntrega);
     await db.pedido.update({ where: { id: pedido.id }, data: { taxaServico: nova } });
     atualizar(pedido.id);
     return sucesso(nova ? `Taxa de serviço de ${nova}% incluída` : "Taxa de serviço retirada");
@@ -350,7 +350,7 @@ export async function receberPagamento(form: FormData): Promise<Resultado<{ quit
     await db.$transaction(async (tx) => {
       await tx.pagamento.create({ data: { pedidoId: pedido.id, caixaId: caixa.id, forma, valorCentavos: valor } });
       if (quitado) {
-        await tx.pedido.update({ where: { id: pedido.id }, data: { status: "PAGO", fechadoEm: new Date() } });
+        await tx.pedido.update({ where: { id: pedido.id }, data: { status: "PAGO", fechadoEm: new Date(), statusEm: new Date() } });
         // baixa automática de estoque pela ficha técnica (recurso do plano)
         const itensComBaixa = temRecurso(plano.recursos, "ficha_tecnica") ? pedido.itens : [];
         for (const item of itensComBaixa) {

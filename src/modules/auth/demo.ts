@@ -450,6 +450,19 @@ export async function criarRestauranteDemo() {
           nome: "Cantina Sabor da Casa",
           demo: true,
           taxaServico: TAXA_SERVICO,
+          // Cardápio digital já publicado: o visitante abre o link e faz um pedido de teste.
+          slug: `demo-${sufixo}`,
+          deliveryAtivo: true,
+          pedidoMinimo: 2000,
+          tempoPreparo: 25,
+          bairrosEntrega: {
+            create: [
+              { nome: "Centro", taxaCentavos: 500, tempoMin: 15 },
+              { nome: "Jardim América", taxaCentavos: 700, tempoMin: 20 },
+              { nome: "Vila Nova", taxaCentavos: 900, tempoMin: 25 },
+              { nome: "Bela Vista", taxaCentavos: 0, tempoMin: 15 },
+            ],
+          },
           assinatura: {
             create: { planoId: plano.id, status: "TRIAL", fimTrial: new Date(Date.now() + 2 * 864e5) },
           },

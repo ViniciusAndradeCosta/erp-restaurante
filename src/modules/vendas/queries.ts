@@ -20,8 +20,14 @@ export async function pedidosEmAndamento(restauranteId: string) {
     status: p.status,
     origem: origem(p),
     criadoEm: p.criadoEm.toISOString(),
+    statusEm: p.statusEm.toISOString(),
     total: totalPedido(p),
     pago: totalPago(p.pagamentos),
+    online: p.origem === "ONLINE",
+    entrega:
+      p.tipo === "DELIVERY"
+        ? { telefone: p.telefone, endereco: p.endereco, bairro: p.bairro, forma: p.formaPrevista, trocoPara: p.trocoPara }
+        : null,
     itens: p.itens.map((i) => ({ id: i.id, nome: i.produto.nome, quantidade: i.quantidade, observacao: i.observacao })),
   }));
 }

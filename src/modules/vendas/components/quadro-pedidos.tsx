@@ -198,6 +198,18 @@ function CartaoPedido({ pedido: p, agora, aoAvancar }: { pedido: PedidoQuadro; a
             <span className="text-muted-foreground">{ICONE_TIPO[p.tipo]}</span>
             <span className="truncate font-medium">{p.origem}</span>
           </p>
+          {p.entrega && (
+            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              {p.online && <Badge tom="primary">Online</Badge>}
+              {p.entrega.bairro && <span className="truncate">{p.entrega.bairro}</span>}
+              {p.entrega.forma && (
+                <span>
+                  · {ROTULO_FORMA[p.entrega.forma]}
+                  {p.entrega.trocoPara ? ` (troco p/ ${reais(p.entrega.trocoPara)})` : ""}
+                </span>
+              )}
+            </p>
+          )}
         </div>
         <TempoPedido desde={p.criadoEm} agora={agora} />
       </div>

@@ -42,6 +42,19 @@ export default async function Pedido({ params }: { params: Promise<{ id: string 
         fechadoEm: pedido.fechadoEm?.toISOString() ?? null,
         atendente: pedido.usuario?.nome ?? null,
         cliente: pedido.cliente,
+        entrega:
+          pedido.tipo === "DELIVERY"
+            ? {
+                online: pedido.origem === "ONLINE",
+                telefone: pedido.telefone ?? pedido.cliente?.telefone ?? null,
+                endereco: pedido.endereco ?? pedido.cliente?.endereco ?? null,
+                bairro: pedido.bairro,
+                taxa: pedido.taxaEntrega,
+                forma: pedido.formaPrevista,
+                trocoPara: pedido.trocoPara,
+                observacao: pedido.observacao,
+              }
+            : null,
         itens: pedido.itens.map((i) => ({
           id: i.id,
           produtoId: i.produto.id,
